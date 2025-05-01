@@ -1,5 +1,4 @@
-const { body, query } = require('express-validator');
-
+const { body, query, validationResult } = require('express-validator');
 exports.consultationValidationRules = () => [
   body('patientId').notEmpty().isMongoId(),
   body('date').isISO8601(),
@@ -27,3 +26,16 @@ exports.validate = (req, res, next) => {
   }
   next();
 };
+
+exports.updateConsultationRules = () => [
+  body('patientId').optional().isMongoId().withMessage('ID patient invalide'),
+  body('date').optional().isISO8601().withMessage('Format date invalide (YYYY-MM-DD)'),
+  body('time').optional().matches(/^([01]\d|2[0-3]):([0-5]\d)$/).withMessage('Format heure invalide (HH:MM)'),
+  body('type').optional().isIn(['Bilan', 'Test', 'Consultation', 'Control', 'Follow-up', 'Emergency'])
+    .withMessage('Type de consultation invalide'),
+  body('status').optional().isIn(['Scheduled', 'Completed', 'Canceled', 'Waiting', 'InProgress'])
+    .withMessage('Statut invalide'),
+  body('symptoms').optional().isArray({ min: 1 }).withMessage('Au moins un symptôme requis'),
+  body('diagnosis').optional().isArray({ min: 1 }).withMessage('Au moins un diagnostic requis'),
+  body('duration').optional().isInt({ min: 5, max: 240 }).withMessage('Durée doit être entre 5 et 240 minutes')
+];

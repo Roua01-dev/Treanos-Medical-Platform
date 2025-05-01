@@ -2,6 +2,7 @@ const consultationService = require('../services/consultationService');
 const { 
   consultationValidationRules, 
   filterValidationRules, 
+  updateConsultationRules,
   validate 
 } = require('../validators/consultationValidator');
 const logger = require('../utils/logger');
@@ -55,7 +56,7 @@ exports.getAllConsultations = async (req, res, next) => {
 };
 
 exports.updateConsultation = [
-  consultationValidationRules(),
+  updateConsultationRules(),
   validate,
   async (req, res, next) => {
     try {
@@ -117,15 +118,26 @@ exports.filterConsultations = [
   }
 ];
 
+
 exports.exportConsultationAsPDF = async (req, res, next) => {
   try {
     const pdfBuffer = await consultationService.exportConsultationAsPDF(req.params.id);
+    
     res.set({
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename=consultation-${req.params.id}.pdf`
+      'Content-Disposition': `attachment; filename=consultation-${req.params.id}.pdf`,
+      'Content-Length': pdfBuffer.length
     });
+    
     res.send(pdfBuffer);
   } catch (error) {
+    if (error.message === 'Consultation not found') {
+      return res.status(404).json({ 
+        success: false, 
+        error: error.message 
+      });
+    }
+    logger.error(`PDF export error: ${error.message}`);
     next(error);
   }
 };
