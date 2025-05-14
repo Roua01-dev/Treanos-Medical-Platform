@@ -105,6 +105,9 @@ exports.searchConsultations = async (req, res, next) => {
   }
 };
 
+// Ajoutez temporairement dans consultationController.js
+
+
 exports.filterConsultations = [
   filterValidationRules(),
   validate,

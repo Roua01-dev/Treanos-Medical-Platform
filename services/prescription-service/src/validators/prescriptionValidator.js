@@ -3,6 +3,7 @@ const { body, query, validationResult } = require('express-validator');
 exports.prescriptionValidationRules = () => [
   body('prescriber').notEmpty().isMongoId(),
   body('prescriptionInfo.type').isIn(['Regular', 'Emergency', 'Hospital', 'Discharge', 'Renewal']),
+  body('prescriptionInfo.status').optional().isIn(['Active', 'Completed', 'Cancelled', 'Expired', 'Pending']),
   body('prescriptionInfo.date').isISO8601(),
   body('prescriptionInfo.time').matches(/^([01]\d|2[0-3]):([0-5]\d)$/),
   body('medications').isArray({ min: 1 }),
@@ -21,8 +22,7 @@ exports.updatePrescriptionRules = () => [
     return true;
   }),
   body('prescriptionInfo.type').optional().isIn(['Regular', 'Emergency', 'Hospital', 'Discharge', 'Renewal']),
-  body('prescriptionInfo.status').optional().isIn(['Active', 'Completed', 'Cancelled', 'Expired']),
-  body('prescriptionInfo.date').optional().isISO8601(),
+  body('prescriptionInfo.status').optional().isIn(['Active', 'Completed', 'Cancelled', 'Expired', 'Pending']),  body('prescriptionInfo.date').optional().isISO8601(),
   body('prescriptionInfo.time').optional().matches(/^([01]\d|2[0-3]):([0-5]\d)$/),
   body('prescriptionInfo.validityDays').optional().isInt({ min: 1 }),
   body('prescriptionInfo.notes').optional().isString(),

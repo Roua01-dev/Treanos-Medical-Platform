@@ -1,10 +1,15 @@
 const Patient = require('../models/Patient');
 const MedicalHistory = require('../models/MedicalHistory');
+const { publishPatientCreated, publishPatientDeleted } = require('../events/publishers/patientPublisher'); 
 
 class PatientService {
   async createPatient(data) {
     const patient = new Patient(data);
-    return await patient.save();
+    
+     await patient.save();
+    await publishPatientCreated(patient); // Emit event
+    return patient;
+
   }
 
   async getAllPatients() {
@@ -20,9 +25,12 @@ class PatientService {
   }
 
   async deletePatient(id) {
-    await MedicalHistory.deleteMany({ patientId: id });
-    const result = await Patient.findByIdAndDelete(id);
-    return !!result;
+    const patient = await Patient.findByIdAndDelete(id);
+    if (patient) {
+      await Patient.deleteMany({ patientId: id });
+      await publishPatientDeleted(id); // Emit event
+    }
+    return patient;
   }
 
   async addMedicalHistory(patientId, historyData) {
@@ -62,7 +70,11 @@ class PatientService {
     
     return await Patient.find(searchQuery);
   }
-
+// patientService.js
+async  syncAllPatients() {
+  const patients = await Patient.find();
+  patients.forEach(p => publishPatientCreated(p));
+}
 
   async filterPatients(filters) {
     const { gender, dob, civilStatus } = filters;

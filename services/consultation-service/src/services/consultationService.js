@@ -1,12 +1,59 @@
 const Consultation = require('../models/Consultation');
 const PDFDocument = require('pdfkit');
+const PatientCache = require('./cacheService');
+const axios = require('axios');
+const { 
+  publishConsultationCreated,
+  publishConsultationUpdated 
+} = require('../events/publishers/consultationPublisher');
+
 const fs = require('fs');
 class ConsultationService {
-  async createConsultation(data) {
-    const consultation = new Consultation(data);
-    return await consultation.save();
-  }
+  // async createConsultation(data) {
+  //   // Vérifie que le patient existe dans le cache
+  //   const patientExists = await PatientCache.getPatient(data.patientId);
+  //   if (!patientExists) {
+  //     throw new Error('Patient not found in cache');
+  //   }
 
+  //   const consultation = new Consultation(data);
+  //   await consultation.save();
+    
+  //   await publishConsultationCreated(consultation);
+  //   return consultation;
+  // }
+
+
+
+
+  async createConsultation(data) {
+    // 1. Vérifiez d'abord le cache
+    let patient = await PatientCache.getPatient(data.patientId);
+    
+    // 2. Si absent, vérifiez via l'API patient-service
+    if (!patient) {
+      try {
+        const response = await axios.get(
+          `http://localhost:8002/api/patients/${data.patientId}`
+        );
+        patient = response.data;
+        await PatientCache.updatePatient({
+          patientId: patient._id,
+          name: `${patient.firstName} ${patient.lastName}`,
+          email: patient.email
+        });
+      } catch (error) {
+        console.error('Patient fetch error:', error.response?.data || error.message);
+        throw new Error(`Patient verification failed: ${error.message}`);
+      }
+    }
+  
+    // 3. Créez la consultation
+    const consultation = new Consultation(data);
+    await consultation.save();
+    await publishConsultationCreated(consultation);
+    return consultation;
+  }
   async getConsultationById(id) {
     return await Consultation.findById(id);
   }

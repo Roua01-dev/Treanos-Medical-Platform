@@ -20,5 +20,6 @@ router.delete('/medical-history/:id', patientController.deleteMedicalHistory);
 
 
 router.get('/:patientId/medical-history/search', patientController.searchMedicalHistory);
+//router.post('/sync', patientController.syncAllPatients);
 
 module.exports = router;

@@ -7,12 +7,13 @@ const PrescriptionSchema = new Schema({
     type: {
       type: String,
       enum: ['Regular', 'Emergency', 'Hospital', 'Discharge', 'Renewal'],
-      required: true
+      required: true,
+      default: 'Regular'
     },
     status: {
       type: String,
-      enum: ['Active', 'Completed', 'Cancelled', 'Expired'],
-      default: 'Active'
+      enum: ['Active', 'Completed', 'Cancelled', 'Expired', 'Pending'],
+      default: 'Pending'
     },
     date: { 
       type: Date, 
@@ -22,13 +23,14 @@ const PrescriptionSchema = new Schema({
     time: {
       type: String,
       required: true,
+      default: () => new Date().toTimeString().slice(0, 5),
       match: /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/  // HH:MM format
     },
     validityDays: {
       type: Number,
       min: 1,
       default: 30
-    },
+    }, 
     notes: String
   },
 
@@ -51,7 +53,7 @@ const PrescriptionSchema = new Schema({
     medication: {
       type: Schema.Types.ObjectId,
       ref: 'Medication',
-      required: true
+      //required: true
     },
     dosage: {
       strength: String,       // "500mg"

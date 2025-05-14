@@ -1,0 +1,71 @@
+http:
+  port: 8080
+
+admin:
+  port: 9876
+  host: localhost
+
+apiEndpoints:
+  patients:
+    path: /api/patients/*
+    methods: GET, POST, PUT, DELETE
+
+  consultations:
+    path: /api/consultations/*
+    methods: GET, POST, PUT, DELETE
+
+  prescriptions:
+    path: /api/prescriptions/*
+    methods: GET, POST, PUT, DELETE
+
+  dashboard:
+    path: /api/dashboard/*
+    methods: GET
+
+serviceEndpoints:
+  patients:
+    url: http://localhost:8002
+  consultations:
+    url: http://localhost:8003
+  prescriptions:
+    url: http://localhost:8004
+
+
+policies:
+  - basic-auth
+  - cors
+  - expression
+  - key-auth
+  - log
+  - oauth2
+  - proxy
+  - rate-limit
+  - rewrite
+
+pipelines:
+  default:
+    apiEndpoints:
+      - patients
+      - consultations
+      - prescriptions
+    policies:
+      - cors: {}
+      - proxy:
+          - condition:
+              name: pathMatch
+              pattern: '/api/patients/*'
+            action:
+              serviceEndpoint: patients
+              changeOrigin: true
+          - condition:
+              name: pathMatch
+              pattern: '/api/consultations/*'
+            action:
+              serviceEndpoint: consultations
+              changeOrigin: true
+          - condition:
+              name: pathMatch
+              pattern: '/api/prescriptions/*'
+            action:
+              serviceEndpoint: prescriptions
+              changeOrigin: true

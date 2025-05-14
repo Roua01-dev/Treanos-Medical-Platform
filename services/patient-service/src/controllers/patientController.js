@@ -45,6 +45,16 @@ exports.updatePatient = async (req, res, next) => {
   }
 };
 
+
+// exports.syncAllPatients = async (req, res, next) => {
+//   try {
+//     await patientService.syncAllPatients();
+//     res.json({ success: true });
+//   } catch (error) {
+//     next(error);
+//   }
+// };
+
 exports.deletePatient = async (req, res, next) => {
   try {
     const result = await patientService.deletePatient(req.params.id);

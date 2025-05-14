@@ -3,6 +3,9 @@ const dotenv = require('dotenv');
 const connectDB = require('./database/database');
 const consultationRoutes = require('./routes/consultationRoutes');
 const errorHandler = require('./middlewares/errorMiddleware');
+const { startPatientConsumer } = require('./events/consumers/patientConsumer');
+const { connectRabbitMQ } = require('./utils/rabbit'); 
+
 
 // Load env vars
 dotenv.config({ path: './config/.env' });
@@ -23,6 +26,10 @@ app.use(errorHandler);
 async function startServer() {
   try {
     await connectDB();
+    await connectRabbitMQ();
+    startPatientConsumer();
+
+  
     
     app.listen(PORT, () => {
       console.log(` Consultation Service running on port ${PORT}`);

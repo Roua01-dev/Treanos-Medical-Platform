@@ -1,5 +1,5 @@
 const amqp = require('amqplib');
-require('dotenv').config({ path: '../config/.env' });
+const { v4: uuidv4 } = require('uuid');
 
 let channel, connection;
 
@@ -7,39 +7,59 @@ async function connectRabbitMQ() {
   try {
     connection = await amqp.connect(process.env.RABBITMQ_URL);
     channel = await connection.createChannel();
-    console.log('✅ Connected to RabbitMQ');
+    
+    await channel.assertExchange('medical_events', 'topic', { durable: true });
+    console.log('✅ RabbitMQ connected for Consultation Service');
+    
+    connection.on('close', () => {
+      setTimeout(connectRabbitMQ, 5000);
+    });
+
+    return { channel, connection };
   } catch (error) {
-    console.error('❌ RabbitMQ connection error:', error.message);
+    console.error('RabbitMQ connection failed:', error);
     throw error;
   }
 }
 
-async function sendMessage(queueName, message) {
+async function publishEvent(eventType, routingKey, data) {
   if (!channel) await connectRabbitMQ();
   
-  await channel.assertQueue(queueName, { durable: true });
-  channel.sendToQueue(
-    queueName, 
-    Buffer.from(JSON.stringify(message)), 
+  const message = {
+    eventId: uuidv4(),
+    eventType,
+    timestamp: new Date(),
+    data
+  };
+
+  channel.publish(
+    'medical_events',
+    routingKey,
+    Buffer.from(JSON.stringify(message)),
     { persistent: true }
   );
 }
 
-async function consumeMessage(queueName, callback) {
+async function consumeEvents(queue, routingKey, callback) {
   if (!channel) await connectRabbitMQ();
   
-  await channel.assertQueue(queueName, { durable: true });
-  channel.consume(queueName, (msg) => {
-    if (msg !== null) {
-      const content = JSON.parse(msg.content.toString());
-      callback(content);
+  const q = await channel.assertQueue(queue, { durable: true });
+  await channel.bindQueue(q.queue, 'medical_events', routingKey);
+  
+  channel.consume(q.queue, async (msg) => {
+    const event = JSON.parse(msg.content.toString());
+    try {
+      await callback(event);
       channel.ack(msg);
+    } catch (error) {
+      console.error('Error processing event:', error);
+      channel.nack(msg, false, false);
     }
   });
 }
 
-module.exports = { 
-  connectRabbitMQ, 
-  sendMessage, 
-  consumeMessage 
+module.exports = {
+  connectRabbitMQ,
+  publishEvent,
+  consumeEvents
 };
