@@ -1,0 +1,79 @@
+// server.js
+require('dotenv').config({ path: './.env' });
+const express = require('express');
+const cookieParser = require('cookie-parser');
+const morgan = require('morgan');
+const cors = require('cors');
+const connectDB = require('./config/db');
+const rateLimit = require('express-rate-limit');
+
+// Default environment variables if not set
+process.env.MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/AuthDoctor';
+process.env.PORT = process.env.PORT || '5000';
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'azertyuiophgfdsdfghjk745120';
+
+// Create Express app
+const app = express();
+
+// CORS config
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || "http://localhost:3000",
+    credentials: true, // Required for cookies
+  })
+);
+
+// Body parser
+app.use(express.json());
+
+// Cookie parser
+app.use(cookieParser());
+
+// Request logging
+app.use(morgan('dev'));
+
+// Rate limiting for auth endpoints
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // Limit each IP to 100 requests per window
+  message: "Too many requests from this IP, please try again later",
+});
+
+// Database connection
+connectDB().catch(err => {
+  console.error('Database connection error:', err);
+  process.exit(1);
+});
+
+// Routes
+const authRoutes = require('./routes/authRoutes');
+app.use('/api/auth', authLimiter, authRoutes);
+
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'success',
+    message: 'Auth service is up and running',
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Error handling middleware
+app.use((err, req, res, next) => {
+  console.error('Error:', err);
+  
+  res.status(err.statusCode || 500).json({
+    error: process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message
+  });
+});
+
+// 404 handler
+app.use((req, res) => {
+  res.status(404).json({ error: 'Endpoint not found' });
+});
+
+// Start server
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`✅ Auth service running on port ${PORT}`);
+});
