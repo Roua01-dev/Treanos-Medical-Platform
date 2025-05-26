@@ -1,4 +1,3 @@
-// config/db.js
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
@@ -30,28 +29,54 @@ const initializeRolesAndAdmin = async () => {
       'assign_role',
       'manage_users',
       'view_logs',
-      'manage_patients'
+      'manage_patients',
+      // Add specific appointment permissions
+      'create_appointment',
+      'view_appointment', 
+      'update_appointment',
+      'cancel_appointment'
     ];
 
-    // Create roles if they don't exist
+    // Create roles with specific permissions
     const roles = [
       { 
         name: 'Admin', 
-        permissions: allPermissions 
+        permissions: allPermissions
       },
       { 
         name: 'Doctor', 
-        permissions: ['manage_patients', 'view_logs'] 
+        permissions: [
+          'view_appointment',
+          'update_appointment',
+          'cancel_appointment',
+          'manage_patients'
+        ] 
       },
       { 
         name: 'Secretary', 
-        permissions: ['manage_patients'] 
+        permissions: [
+          'create_appointment',  // ✅ Add this for creating appointments
+          'view_appointment',    // ✅ Add this for viewing appointments
+          'update_appointment',  // ✅ Add this for updating appointments
+          'cancel_appointment',  // ✅ Add this for canceling appointments
+          'manage_patients'      // ✅ Keep this for general patient management
+        ] 
+      },
+      { 
+        name: 'Receptionist', 
+        permissions: [
+          'create_appointment',
+          'view_appointment',
+          'update_appointment',
+          'manage_patients'
+        ] 
       },
       { 
         name: 'User', 
         permissions: [] 
       }
     ];
+
 
     for (const roleData of roles) {
       await Role.findOneAndUpdate(
@@ -69,24 +94,28 @@ const initializeRolesAndAdmin = async () => {
 
     // Create default admin if not exists
     const adminEmail = process.env.ADMIN_EMAIL || 'mejriaziz917@gmail.com';
-    const defaultPassword = process.env.DEFAULT_ADMIN_PASSWORD || 'changeme123';
-    console.log(defaultPassword)
+    const defaultPassword = process.env.DEFAULT_ADMIN_PASSWORD || 'admin123';
+    console.log(defaultPassword);
     const adminExists = await User.findOne({ email: adminEmail });
+    console.log(adminEmail);
+    console.log(adminExists);
+    
+    
     if (!adminExists) {
-      console.log(adminExists)
-      const salt = await bcrypt.genSalt(10);
-      const hashedPassword = await bcrypt.hash(defaultPassword, salt);
-      console.log("hashedPassword",hashedPassword)
+      
+      //const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+     
       const adminUser = new User({
         firstname: 'mejry',
         lastname: 'azyz',
         email: adminEmail,
-        password: hashedPassword,
+        password: defaultPassword,
         role: adminRole._id,
         emailVerified: true,
-        active: true // FIXED: Added the active field set to true
+        active: true 
       });
-
+       
+      
       await adminUser.save();
       
       // Log admin creation

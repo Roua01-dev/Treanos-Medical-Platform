@@ -13,7 +13,10 @@ module.exports = {
         startDate, 
         endDate, 
         userId, 
-        eventType, 
+        eventType,
+        action,
+        resourceType,
+        resourceId, 
         page = 1, 
         limit = 50 
       } = req.query;
@@ -25,6 +28,9 @@ module.exports = {
       if (endDate) filters.endDate = endDate;
       if (userId) filters.userId = userId;
       if (eventType) filters.eventType = eventType;
+      if (action) filters.action = action;
+      if (resourceType) filters.resourceType = resourceType;
+      if (resourceId) filters.resourceId = resourceId;
       
       const result = await logService.getLogs(
         filters,
@@ -48,7 +54,9 @@ module.exports = {
       const { 
         startDate, 
         endDate, 
-        eventType, 
+        eventType,
+        action,
+        resourceType, 
         page = 1, 
         limit = 20 
       } = req.query;
@@ -59,6 +67,8 @@ module.exports = {
       if (startDate) filters.startDate = startDate;
       if (endDate) filters.endDate = endDate;
       if (eventType) filters.eventType = eventType;
+      if (action) filters.action = action;
+      if (resourceType) filters.resourceType = resourceType;
       
       const result = await logService.getUserLogs(
         req.user.id,
@@ -84,7 +94,9 @@ module.exports = {
       const { 
         startDate, 
         endDate, 
-        eventType, 
+        eventType,
+        action,
+        resourceType, 
         page = 1, 
         limit = 20 
       } = req.query;
@@ -95,6 +107,8 @@ module.exports = {
       if (startDate) filters.startDate = startDate;
       if (endDate) filters.endDate = endDate;
       if (eventType) filters.eventType = eventType;
+      if (action) filters.action = action;
+      if (resourceType) filters.resourceType = resourceType;
       
       const result = await logService.getUserLogs(
         userId,
@@ -110,14 +124,53 @@ module.exports = {
   },
   
   /**
-   * Get all event types for filtering
+   * Get logs for a specific resource
    * @param {Object} req - Express request
    * @param {Object} res - Express response
    */
-  async getEventTypes(req, res) {
+  async getResourceLogs(req, res) {
     try {
-      const eventTypes = logService.getEventTypes();
-      res.json({ eventTypes });
+      const { resourceType, resourceId } = req.params;
+      const { 
+        startDate, 
+        endDate, 
+        userId,
+        action, 
+        page = 1, 
+        limit = 20 
+      } = req.query;
+      
+      // Build filters object
+      const filters = {};
+      
+      if (startDate) filters.startDate = startDate;
+      if (endDate) filters.endDate = endDate;
+      if (userId) filters.userId = userId;
+      if (action) filters.action = action;
+      
+      const result = await logService.getResourceLogs(
+        resourceType,
+        resourceId,
+        filters,
+        parseInt(page, 10),
+        parseInt(limit, 10)
+      );
+      
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  },
+  
+  /**
+   * Get all log categories for filtering
+   * @param {Object} req - Express request
+   * @param {Object} res - Express response
+   */
+  async getLogCategories(req, res) {
+    try {
+      const categories = await logService.getLogCategories();
+      res.json(categories);
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
@@ -134,7 +187,10 @@ module.exports = {
         startDate, 
         endDate, 
         userId, 
-        eventType 
+        eventType,
+        action,
+        resourceType,
+        resourceId
       } = req.query;
       
       // Build filters object
@@ -144,6 +200,9 @@ module.exports = {
       if (endDate) filters.endDate = endDate;
       if (userId) filters.userId = userId;
       if (eventType) filters.eventType = eventType;
+      if (action) filters.action = action;
+      if (resourceType) filters.resourceType = resourceType;
+      if (resourceId) filters.resourceId = resourceId;
       
       const csv = await logService.exportLogs(filters);
       

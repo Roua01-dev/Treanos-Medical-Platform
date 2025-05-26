@@ -35,14 +35,100 @@ const templates = {
     text: `Hello ${user.firstname}, welcome to our Medical System!`,
     html: `<h1>Welcome, ${user.firstname}!</h1><p>Your account has been created successfully.</p>`
   }),
+  // ✅ ADD this to your existing templates object:
+  passwordChanged: (data) => ({
+    subject: 'Password Changed Successfully - Medical System',
+    text: `Hello ${data.name},\n\nYour password has been successfully changed on ${data.timestamp}.\n\nIf you did not make this change, please contact support immediately.\n\nFor security reasons, you will need to log in again with your new password.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #28a745; text-align: center;">✅ Password Changed Successfully</h2>
+        <p>Hello <strong>${data.name}</strong>,</p>
+        <p>Your password has been successfully changed.</p>
+        
+        <div style="background-color: #d4edda; border: 1px solid #c3e6cb; border-radius: 4px; padding: 15px; margin: 20px 0;">
+          <h4 style="color: #155724; margin: 0 0 10px 0;">📋 Change Details</h4>
+          <ul style="color: #155724; margin: 0; padding-left: 20px;">
+            <li><strong>Account:</strong> ${data.email}</li>
+            <li><strong>Date & Time:</strong> ${data.timestamp}</li>
+            <li><strong>Action:</strong> Password changed by user</li>
+          </ul>
+        </div>
+
+        <div style="background-color: #fff3cd; border: 1px solid #ffeaa7; border-radius: 4px; padding: 15px; margin: 20px 0;">
+          <h4 style="color: #856404; margin: 0 0 10px 0;">🔐 Security Notice</h4>
+          <p style="color: #856404; margin: 0;">
+            For security reasons, you will need to log in again with your new password.
+          </p>
+        </div>
+
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${process.env.CLIENT_URL || 'http://localhost:3000'}/login" 
+             style="background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+            Login Now
+          </a>
+        </div>
+
+        <div style="background-color: #f8d7da; border: 1px solid #f5c6cb; border-radius: 4px; padding: 15px; margin: 20px 0;">
+          <h4 style="color: #721c24; margin: 0 0 10px 0;">⚠️ Didn't Make This Change?</h4>
+          <p style="color: #721c24; margin: 0;">
+            If you did not change your password, your account may be compromised. 
+            Please contact our support team immediately at 
+            <a href="mailto:support@medical-system.com" style="color: #721c24;">support@medical-system.com</a>
+          </p>
+        </div>
+
+        <hr style="margin: 30px 0; border: none; border-top: 1px solid #eee;">
+        <p style="color: #999; font-size: 12px; text-align: center;">
+          This is an automated security notification from the Medical System. Please do not reply to this email.
+        </p>
+      </div>
+    `
+  }),
   
-  resetPassword: (token) => ({
-    subject: 'Password Reset Request',
-    text: `You requested a password reset. Click the link to reset: ${process.env.CLIENT_URL}/reset-password?token=${token}`,
-    html: `<h1>Password Reset</h1>
-           <p>You requested a password reset.</p>
-           <p><a href="${process.env.CLIENT_URL}/reset-password?token=${token}">Click here to reset your password</a></p>
-           <p>This link will expire in 1 hour.</p>`
+  // ✅ NEW: Template for sending new password
+  newPassword: (data) => ({
+    subject: 'Your New Password - Medical System',
+    text: `Hello ${data.name},\n\nYour password has been reset. Your new password is: ${data.newPassword}\n\nFor security reasons, please log in and change this password immediately.\n\nIf you didn't request this password reset, please contact support immediately.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #333; text-align: center;">Password Reset - Medical System</h2>
+        <p>Hello <strong>${data.name}</strong>,</p>
+        <p>Your password has been successfully reset. Here is your new password:</p>
+        
+        <div style="background-color: #f8f9fa; border: 2px solid #007bff; border-radius: 8px; padding: 20px; text-align: center; margin: 20px 0;">
+          <h3 style="color: #007bff; margin: 0 0 10px 0;">Your New Password</h3>
+          <div style="background-color: #ffffff; border-radius: 4px; padding: 15px; font-family: 'Courier New', monospace; font-size: 18px; font-weight: bold; color: #333; letter-spacing: 2px;">
+            ${data.newPassword}
+          </div>
+        </div>
+
+        <div style="background-color: #fff3cd; border: 1px solid #ffeaa7; border-radius: 4px; padding: 15px; margin: 20px 0;">
+          <h4 style="color: #856404; margin: 0 0 10px 0;">⚠️ Important Security Notice</h4>
+          <ul style="color: #856404; margin: 0; padding-left: 20px;">
+            <li>Please log in immediately and change this password</li>
+            <li>Do not share this password with anyone</li>
+            <li>Choose a strong, unique password when you change it</li>
+          </ul>
+        </div>
+
+        <div style="text-align: center; margin: 30px 0;">
+          <a href="${process.env.CLIENT_URL || 'http://localhost:3000'}/login" 
+             style="background-color: #007bff; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; display: inline-block;">
+            Login Now
+          </a>
+        </div>
+
+        <p style="color: #666; font-size: 14px;">
+          If you didn't request this password reset, please contact our support team immediately at 
+          <a href="mailto:support@medical-system.com">support@medical-system.com</a>
+        </p>
+
+        <hr style="margin: 30px 0; border: none; border-top: 1px solid #eee;">
+        <p style="color: #999; font-size: 12px; text-align: center;">
+          This is an automated message from the Medical System. Please do not reply to this email.
+        </p>
+      </div>
+    `
   }),
   
   twoFactorCode: (code) => ({

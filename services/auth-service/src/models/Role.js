@@ -1,26 +1,16 @@
-// models/Role.js
 const mongoose = require('mongoose');
 
 const roleSchema = new mongoose.Schema({
   name: { 
     type: String, 
     required: [true, 'Role name is required'],
-    unique: true,
-    enum: ['Admin', 'Doctor', 'Secretary', 'User']
+    unique: true
+    // Removed enum restriction to allow custom role names
   },
   permissions: {
     type: [String],
     required: [true, 'Permissions are required'],
-    enum: [
-      'create_user', 
-      'delete_user', 
-      'manage_roles', 
-      'create_role',
-      'assign_role',
-      'view_logs', 
-      'manage_users',
-      'manage_patients'
-    ]
+    // Remove the enum restriction so you can add any permission string
   }
 }, { timestamps: true });
 

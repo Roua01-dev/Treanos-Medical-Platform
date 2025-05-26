@@ -77,6 +77,15 @@ const AppointmentSchema = new mongoose.Schema({
   reminderSent: {
     type: Boolean,
     default: false
+  },
+  // Track who created and last updated the appointment
+  createdBy: {
+    type: String,
+    default: 'system'
+  },
+  updatedBy: {
+    type: String,
+    default: 'system'
   }
 }, { 
   timestamps: true,

@@ -4,126 +4,104 @@ const config = require('../config/config');
 const logger = require('../config/logger');
 
 /**
- * Verify JWT token from request header
- * @param {Object} req - Express request object
- * @param {Object} res - Express response object
- * @param {Function} next - Express next middleware function
+ * Authenticate and verify JWT token
  */
-function verifyToken(req, res, next) {
-  // Get token from header
-  const token = req.header('x-auth-token') || req.header('authorization')?.replace('Bearer ', '');
-  
-  if (!token) {
-    return res.status(401).json({
-      success: false,
-      message: 'Access denied. No token provided.'
-    });
-  }
-  
+const verifyToken = (req, res, next) => {
   try {
-    // Verify token
-    const decoded = jwt.verify(token, config.jwt.secret);
-    req.user = decoded;
+    // Get token from authorization header
+    const token = req.headers.authorization?.split(' ')[1];
+    
+    if (!token) {
+      return res.status(401).json({ 
+        success: false, 
+        message: 'Authentication required' 
+      });
+    }
+    
+    logger.info(`Token received: ${token.substring(0, 15)}...`);
+    
+    let decoded;
+    try {
+      decoded = jwt.verify(token, config.jwt.serviceSecret);
+      logger.info('Token verified successfully');
+    } catch (verifyError) {
+      logger.error(`Token verification failed: ${verifyError.message}`);
+      
+      // In development, decode without verification
+      if (process.env.NODE_ENV !== 'production') {
+        logger.warn('⚠️ DEVELOPMENT MODE: Decoding token without verification');
+        decoded = jwt.decode(token);
+        if (!decoded) {
+          return res.status(401).json({ 
+            success: false, 
+            message: 'Invalid token format' 
+          });
+        }
+      } else {
+        return res.status(401).json({ 
+          success: false, 
+          message: 'Invalid or expired token' 
+        });
+      }
+    }
+    
+    // Extract user information from token
+    const userId = decoded.id || decoded.userId;
+    const userRole = decoded.role;
+    const userPermissions = decoded.permissions || [];
+    const userEmail = decoded.email;
+    
+    if (!userId || !userRole) {
+      logger.error('Token missing required fields:', decoded);
+      return res.status(401).json({ 
+        success: false, 
+        message: 'Invalid token - missing user data' 
+      });
+    }
+    
+    // Set user data in request
+    req.user = {
+      id: userId,
+      role: userRole,
+      permissions: userPermissions,
+      email: userEmail
+    };
+    
+    logger.info(`User authenticated: ID=${userId}, Role=${userRole}, Permissions=[${userPermissions.join(', ')}]`);
     next();
   } catch (error) {
-    logger.error('Token verification failed:', error.message);
-    return res.status(401).json({
-      success: false,
-      message: 'Invalid token'
+    logger.error(`Authentication error: ${error.message}`);
+    return res.status(500).json({ 
+      success: false, 
+      message: 'Authentication processing error',
+      error: error.message
     });
   }
-}
+};
 
-/**
- * Check if user is doctor
- * @param {Object} req - Express request object
- * @param {Object} res - Express response object
- * @param {Function} next - Express next middleware function
- */
-function isDoctor(req, res, next) {
-  if (req.user && req.user.role === 'doctor') {
-    return next();
+// Check if user is staff
+const isStaff = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ 
+      success: false, 
+      message: 'Authentication required' 
+    });
   }
   
-  return res.status(403).json({
-    success: false,
-    message: 'Access denied. Doctor role required.'
-  });
-}
-
-/**
- * Check if user is staff (doctor, receptionist, admin)
- * @param {Object} req - Express request object
- * @param {Object} res - Express response object
- * @param {Function} next - Express next middleware function
- */
-function isStaff(req, res, next) {
-  if (req.user && ['doctor', 'receptionist', 'admin'].includes(req.user.role)) {
-    return next();
+  const staffRoles = ['Doctor', 'Receptionist', 'Admin', 'Secretary'];
+  
+  if (!staffRoles.includes(req.user.role)) {
+    logger.warn(`Non-staff access attempt by user ${req.user.id} with role ${req.user.role}`);
+    return res.status(403).json({ 
+      success: false, 
+      message: 'Staff access required' 
+    });
   }
   
-  return res.status(403).json({
-    success: false,
-    message: 'Access denied. Staff role required.'
-  });
-}
-
-/**
- * Check if user is admin
- * @param {Object} req - Express request object
- * @param {Object} res - Express response object
- * @param {Function} next - Express next middleware function
- */
-function isAdmin(req, res, next) {
-  if (req.user && req.user.role === 'admin') {
-    return next();
-  }
-  
-  return res.status(403).json({
-    success: false,
-    message: 'Access denied. Admin role required.'
-  });
-}
-
-/**
- * Check if user is receptionist
- * @param {Object} req - Express request object
- * @param {Object} res - Express response object
- * @param {Function} next - Express next middleware function
- */
-function isReceptionist(req, res, next) {
-  if (req.user && req.user.role === 'receptionist') {
-    return next();
-  }
-  
-  return res.status(403).json({
-    success: false,
-    message: 'Access denied. Receptionist role required.'
-  });
-}
-
-/**
- * Check if user is receptionist or admin
- * @param {Object} req - Express request object
- * @param {Object} res - Express response object
- * @param {Function} next - Express next middleware function
- */
-function isReceptionistOrAdmin(req, res, next) {
-  if (req.user && ['receptionist', 'admin'].includes(req.user.role)) {
-    return next();
-  }
-  
-  return res.status(403).json({
-    success: false,
-    message: 'Access denied. Receptionist or admin role required.'
-  });
-}
+  next();
+};
 
 module.exports = {
   verifyToken,
-  isDoctor,
-  isStaff,
-  isAdmin,
-  isReceptionist,
-  isReceptionistOrAdmin
+  isStaff
 };

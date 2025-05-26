@@ -83,51 +83,6 @@ module.exports = {
       res.status(401).json({ error: err.message });
     }
   },
-  
-  /**
-   * Request password reset
-   * @param {Object} req - Express request
-   * @param {Object} res - Express response
-   */
-  async requestPasswordReset(req, res) {
-    try {
-      const { email } = req.body;
-      
-      if (!email) {
-        return res.status(400).json({ error: 'Email required' });
-      }
-      
-      await authService.requestPasswordReset(email, req);
-      
-      // Always return success even if email doesn't exist (security)
-      res.json({ message: 'If your email is registered, you will receive a password reset link' });
-    } catch (err) {
-      res.status(500).json({ error: 'Unable to process request' });
-    }
-  },
-  
-  /**
-   * Reset password with token
-   * @param {Object} req - Express request
-   * @param {Object} res - Express response
-   */
-  async resetPassword(req, res) {
-    try {
-      const { token } = req.params;
-      const { password } = req.body;
-      
-      if (!password || password.length < 6) {
-        return res.status(400).json({ error: 'Password must be at least 6 characters' });
-      }
-      
-      await authService.resetPassword(token, password, req);
-      
-      res.json({ message: 'Password reset successful' });
-    } catch (err) {
-      res.status(400).json({ error: err.message });
-    }
-  },
-  
   /**
    * Send 2FA code
    * @param {Object} req - Express request
@@ -253,23 +208,18 @@ module.exports = {
     }
   },
   
-  /**
-   * Get service token for microservice communication
-   * @param {Object} req - Express request
-   * @param {Object} res - Express response
-   */
+  
   async getServiceToken(req, res) {
     try {
       const { serviceId, secret } = req.body;
       
-      // Validate service credentials (implement proper validation)
+      
       if (serviceId !== process.env.SERVICE_ID || secret !== process.env.SERVICE_SECRET) {
         return res.status(401).json({ error: 'Invalid service credentials' });
       }
       
       const jwtUtil = require('../utils/jwt');
       
-      // Generate service token
       const serviceToken = jwtUtil.generateServiceToken({
         serviceId,
         service: 'service-to-service',
@@ -280,5 +230,104 @@ module.exports = {
     } catch (err) {
       res.status(500).json({ error: 'Failed to generate service token' });
     }
-  }
+  },
+   /**
+   * Forget password - Generate and send new password
+   * @param {Object} req - Express request
+   * @param {Object} res - Express response
+   */
+   async forgetPassword(req, res) {
+    try {
+      const { email } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ 
+          success: false,
+          error: 'Email is required' 
+        });
+      }
+
+      // Validate email format
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        return res.status(400).json({ 
+          success: false,
+          error: 'Invalid email format' 
+        });
+      }
+      
+      const result = await authService.forgetPassword(email, req);
+      
+      res.status(200).json(result);
+    } catch (err) {
+      console.error("Forget password controller error:", err);
+      res.status(500).json({ 
+        success: false,
+        error: err.message || 'Unable to process request' 
+      });
+    }
+  },
+   /**
+   * Change password for logged-in user
+   * @param {Object} req - Express request
+   * @param {Object} res - Express response
+   */
+   async changePassword(req, res) {
+    try {
+      const { currentPassword, newPassword, confirmPassword } = req.body;
+      
+      // Validation
+      if (!currentPassword || !newPassword || !confirmPassword) {
+        return res.status(400).json({ 
+          success: false,
+          error: 'Current password, new password, and confirm password are required' 
+        });
+      }
+
+      if (newPassword !== confirmPassword) {
+        return res.status(400).json({ 
+          success: false,
+          error: 'New password and confirm password do not match' 
+        });
+      }
+
+      if (newPassword.length < 6) {
+        return res.status(400).json({ 
+          success: false,
+          error: 'New password must be at least 6 characters long' 
+        });
+      }
+
+      if (currentPassword === newPassword) {
+        return res.status(400).json({ 
+          success: false,
+          error: 'New password must be different from current password' 
+        });
+      }
+
+      // Get user ID from token (set by auth middleware)
+      const userId = req.user.id;
+      
+      if (!userId) {
+        return res.status(401).json({ 
+          success: false,
+          error: 'Authentication required' 
+        });
+      }
+      
+      const result = await authService.changePassword(userId, currentPassword, newPassword, req);
+      
+      // Clear cookies after password change for security
+      res.clearCookie('access_token');
+      res.clearCookie('refresh_token');
+      
+      res.status(200).json(result);
+    } catch (err) {
+      console.error("Change password controller error:", err);
+      res.status(400).json({ 
+        success: false,
+        error: err.message || 'Unable to change password' 
+      });
+    }
+  },
 };

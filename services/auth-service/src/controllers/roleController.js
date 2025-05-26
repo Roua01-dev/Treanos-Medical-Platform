@@ -32,7 +32,7 @@ module.exports = {
   },
   
   /**
-   * Create a new role
+   * Create a new role with custom permissions
    * @param {Object} req - Express request
    * @param {Object} res - Express response
    */
@@ -44,6 +44,7 @@ module.exports = {
         return res.status(400).json({ error: 'Name and permissions array required' });
       }
       
+      // No validation against enum - accepting any permission strings
       const role = await roleService.createRole(name, permissions, req.user.id, req);
       
       res.status(201).json(role);
@@ -103,6 +104,69 @@ module.exports = {
       const user = await roleService.assignRole(userId, roleId, req.user.id, req);
       
       res.json({ message: 'Role assigned successfully', user });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  },
+  
+  /**
+   * Get all unique permissions from all roles
+   * @param {Object} req - Express request
+   * @param {Object} res - Express response
+   */
+  async getAllPermissions(req, res) {
+    try {
+      const permissions = await roleService.getAllPermissions();
+      res.json({ permissions });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  },
+  
+  /**
+   * Add a permission to a role
+   * @param {Object} req - Express request
+   * @param {Object} res - Express response
+   */
+  async addPermission(req, res) {
+    try {
+      const { roleId } = req.params;
+      const { permission } = req.body;
+      
+      if (!permission) {
+        return res.status(400).json({ error: 'Permission name is required' });
+      }
+      
+      const role = await roleService.addPermission(
+        roleId,
+        permission,
+        req.user.id,
+        req
+      );
+      
+      res.json(role);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  },
+  
+  /**
+   * Remove a permission from a role
+   * @param {Object} req - Express request
+   * @param {Object} res - Express response
+   */
+  async removePermission(req, res) {
+    try {
+      const { roleId, permission } = req.params;
+      
+      const role = await roleService.removePermission(
+        roleId,
+        permission,
+        req.user.id,
+        req
+      );
+      
+      res.json(role);
     } catch (err) {
       res.status(400).json({ error: err.message });
     }

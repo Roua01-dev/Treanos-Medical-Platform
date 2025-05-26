@@ -59,6 +59,11 @@ function validateCreateAppointment(req, res, next) {
     });
   }
   
+  // Add createdBy field if user exists in request
+  if (req.user) {
+    value.createdBy = req.user.id;
+  }
+  
   // Update request body with validated values
   req.body = value;
   next();
@@ -121,6 +126,11 @@ function validateUpdateAppointment(req, res, next) {
     });
   }
   
+  // Add updatedBy field if user exists in request
+  if (req.user) {
+    value.updatedBy = req.user.id;
+  }
+  
   // Update request body with validated values
   req.body = value;
   next();
@@ -154,13 +164,154 @@ function validateCancelAppointment(req, res, next) {
     });
   }
   
+  // Add updatedBy field if user exists in request
+  if (req.user) {
+    value.updatedBy = req.user.id;
+  }
+  
   // Update request body with validated values
   req.body = value;
   next();
 }
+function validateCheckIn(req, res, next) {
+  const schema = Joi.object({
+    notes: Joi.string().allow('', null),
+    priority: Joi.string().valid('Low', 'Normal', 'High', 'Emergency').default('Normal'),
+    priorityReason: Joi.string().when('priority', {
+      is: Joi.valid('High', 'Emergency'),
+      then: Joi.string().required(),
+      otherwise: Joi.string().allow('', null)
+    })
+  });
+  
+  const { error, value } = schema.validate(req.body);
+  
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation failed',
+      errors: error.details.map(detail => detail.message)
+    });
+  }
+  
+  req.body = value;
+  next();
+}
 
+/**
+ * Validate no-show request
+ */
+function validateNoShow(req, res, next) {
+  const schema = Joi.object({
+    reason: Joi.string().required().messages({
+      'string.empty': 'Reason for no-show is required',
+      'any.required': 'Reason for no-show is required'
+    })
+  });
+  
+  const { error, value } = schema.validate(req.body);
+  
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation failed',
+      errors: error.details.map(detail => detail.message)
+    });
+  }
+  
+  req.body = value;
+  next();
+}
+
+/**
+ * Validate complete consultation request
+ */
+function validateCompleteConsultation(req, res, next) {
+  const schema = Joi.object({
+    notes: Joi.string().allow('', null),
+    actualDuration: Joi.number().integer().min(1).max(300).messages({
+      'number.min': 'Duration must be at least 1 minute',
+      'number.max': 'Duration cannot exceed 300 minutes'
+    })
+  });
+  
+  const { error, value } = schema.validate(req.body);
+  
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation failed',
+      errors: error.details.map(detail => detail.message)
+    });
+  }
+  
+  req.body = value;
+  next();
+}
+
+/**
+ * Validate priority update request
+ */
+function validatePriorityUpdate(req, res, next) {
+  const schema = Joi.object({
+    priority: Joi.string().valid('Low', 'Normal', 'High', 'Emergency').required(),
+    reason: Joi.string().when('priority', {
+      is: Joi.valid('High', 'Emergency'),
+      then: Joi.string().required(),
+      otherwise: Joi.string().allow('', null)
+    })
+  });
+  
+  const { error, value } = schema.validate(req.body);
+  
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation failed',
+      errors: error.details.map(detail => detail.message)
+    });
+  }
+  
+  req.body = value;
+  next();
+}
+
+/**
+ * Validate delay notification request
+ */
+function validateDelayNotification(req, res, next) {
+  const schema = Joi.object({
+    delayMinutes: Joi.number().integer().min(1).max(180).required().messages({
+      'number.min': 'Delay must be at least 1 minute',
+      'number.max': 'Delay cannot exceed 180 minutes',
+      'any.required': 'Delay minutes is required'
+    }),
+    reason: Joi.string().required().messages({
+      'string.empty': 'Reason for delay is required',
+      'any.required': 'Reason for delay is required'
+    })
+  });
+  
+  const { error, value } = schema.validate(req.body);
+  
+  if (error) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation failed',
+      errors: error.details.map(detail => detail.message)
+    });
+  }
+  
+  req.body = value;
+  next();
+}
 module.exports = {
   validateCreateAppointment,
   validateUpdateAppointment,
-  validateCancelAppointment
+  validateCancelAppointment,
+  validateCheckIn,
+  validateNoShow,
+  validateCompleteConsultation,
+  validatePriorityUpdate,
+  validateDelayNotification
 };

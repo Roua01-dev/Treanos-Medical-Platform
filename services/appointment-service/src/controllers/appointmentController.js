@@ -9,6 +9,14 @@ const logger = require('../config/logger');
  */
 async function createAppointment(req, res) {
   try {
+    // Log who is creating the appointment
+    logger.debug(`Creating appointment by user ${req.user?.id || 'unknown'} with role ${req.user?.role || 'unknown'}`);
+    
+    // Make sure to include the user ID in the appointment data
+    if (req.user) {
+      req.body.createdBy = req.user.id;
+    }
+    
     const result = await appointmentService.createAppointment(req.body);
     
     if (!result.success) {
@@ -33,6 +41,14 @@ async function createAppointment(req, res) {
  */
 async function updateAppointment(req, res) {
   try {
+    // Log who is updating the appointment
+    logger.debug(`Updating appointment ${req.params.id} by user ${req.user?.id || 'unknown'} with role ${req.user?.role || 'unknown'}`);
+    
+    // Make sure to include the user ID in the update data
+    if (req.user) {
+      req.body.updatedBy = req.user.id;
+    }
+    
     const { id } = req.params;
     const result = await appointmentService.updateAppointment(id, req.body);
     
@@ -58,6 +74,9 @@ async function updateAppointment(req, res) {
  */
 async function getAppointments(req, res) {
   try {
+    // Log who is fetching appointments
+    logger.debug(`Fetching appointments by user ${req.user?.id || 'unknown'} with role ${req.user?.role || 'unknown'}`);
+    
     // Extract filter parameters from query
     const filters = {
       doctorId: req.query.doctorId,
@@ -96,6 +115,9 @@ async function getAppointments(req, res) {
  */
 async function getAppointmentById(req, res) {
   try {
+    // Log who is fetching the appointment
+    logger.debug(`Fetching appointment ${req.params.id} by user ${req.user?.id || 'unknown'} with role ${req.user?.role || 'unknown'}`);
+    
     const { id } = req.params;
     const result = await appointmentService.getAppointmentById(id);
     
@@ -121,6 +143,9 @@ async function getAppointmentById(req, res) {
  */
 async function cancelAppointment(req, res) {
   try {
+    // Log who is cancelling the appointment
+    logger.debug(`Cancelling appointment ${req.params.id} by user ${req.user?.id || 'unknown'} with role ${req.user?.role || 'unknown'}`);
+    
     const { id } = req.params;
     const { cancellationReason } = req.body;
     
@@ -131,9 +156,15 @@ async function cancelAppointment(req, res) {
       });
     }
     
+    // Make sure to include the user ID in the update data
+    if (req.user) {
+      req.body.updatedBy = req.user.id;
+    }
+    
     const result = await appointmentService.updateAppointment(id, {
       status: 'Cancelled',
-      cancellationReason
+      cancellationReason,
+      updatedBy: req.user?.id
     });
     
     if (!result.success) {
@@ -158,6 +189,9 @@ async function cancelAppointment(req, res) {
  */
 async function getAppointmentsByView(req, res) {
   try {
+    // Log who is fetching appointments
+    logger.debug(`Fetching appointments by view ${req.params.view} by user ${req.user?.id || 'unknown'} with role ${req.user?.role || 'unknown'}`);
+    
     const { view } = req.params;
     const { date, doctorId } = req.query;
     
@@ -237,6 +271,9 @@ async function getAppointmentsByView(req, res) {
  */
 async function getTodayAppointments(req, res) {
   try {
+    // Log who is fetching today's appointments
+    logger.debug(`Fetching today's appointments by user ${req.user?.id || 'unknown'} with role ${req.user?.role || 'unknown'}`);
+    
     const { doctorId } = req.query;
     const result = await appointmentService.getTodayAppointments(doctorId);
     
@@ -258,6 +295,9 @@ async function getTodayAppointments(req, res) {
  */
 async function sendAppointmentReminders(req, res) {
   try {
+    // Log who is sending reminders
+    logger.debug(`Sending appointment reminders triggered by user ${req.user?.id || 'unknown'} with role ${req.user?.role || 'unknown'}`);
+    
     const result = await appointmentService.scheduleReminders();
     res.status(200).json(result);
   } catch (error) {
@@ -269,7 +309,140 @@ async function sendAppointmentReminders(req, res) {
     });
   }
 }
+/**
+ * Get monthly appointment count for a doctor
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ */
+async function getMonthlyAppointmentCount(req, res) {
+  try {
+    const { doctorId, year, month } = req.params;
+    
+    // Log who is requesting the count
+    logger.debug(`Getting monthly appointment count for doctor ${doctorId} (${year}-${month}) by user ${req.user?.id || 'unknown'}`);
+    
+    // Check if user can access this doctor's data
+    if (req.user.role === 'Doctor' && req.user.id !== doctorId) {
+      return res.status(403).json({
+        success: false,
+        message: 'You can only view your own appointment count'
+      });
+    }
+    
+    const result = await appointmentService.getDoctorMonthlyAppointmentCount(
+      doctorId, 
+      parseInt(year), 
+      parseInt(month)
+    );
+    
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    
+    res.status(200).json(result);
+  } catch (error) {
+    logger.error('Error in getMonthlyAppointmentCount controller:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+      error: error.message
+    });
+  }
+}
 
+/**
+ * Get current month appointment count for a doctor
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ */
+async function getCurrentMonthAppointmentCount(req, res) {
+  try {
+    const { doctorId } = req.params;
+    
+    // If no doctorId provided and user is a doctor, use their own ID
+    let targetDoctorId = doctorId;
+    if (!doctorId && req.user.role === 'Doctor') {
+      targetDoctorId = req.user.id;
+    }
+    
+    if (!targetDoctorId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Doctor ID is required'
+      });
+    }
+    
+    // Check if user can access this doctor's data
+    if (req.user.role === 'Doctor' && req.user.id !== targetDoctorId) {
+      return res.status(403).json({
+        success: false,
+        message: 'You can only view your own appointment count'
+      });
+    }
+    
+    logger.debug(`Getting current month appointment count for doctor ${targetDoctorId}`);
+    
+    const result = await appointmentService.getDoctorCurrentMonthAppointmentCount(targetDoctorId);
+    
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    
+    res.status(200).json(result);
+  } catch (error) {
+    logger.error('Error in getCurrentMonthAppointmentCount controller:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+      error: error.message
+    });
+  }
+}
+
+/**
+ * Get my appointment count (for logged-in doctor)
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ */
+async function getMyAppointmentCount(req, res) {
+  try {
+    // Only doctors can use this endpoint
+    if (req.user.role !== 'Doctor') {
+      return res.status(403).json({
+        success: false,
+        message: 'This endpoint is only available for doctors'
+      });
+    }
+    
+    const { year, month } = req.query;
+    
+    let result;
+    if (year && month) {
+      // Get specific month count
+      result = await appointmentService.getDoctorMonthlyAppointmentCount(
+        req.user.id, 
+        parseInt(year), 
+        parseInt(month)
+      );
+    } else {
+      // Get current month count
+      result = await appointmentService.getDoctorCurrentMonthAppointmentCount(req.user.id);
+    }
+    
+    if (!result.success) {
+      return res.status(400).json(result);
+    }
+    
+    res.status(200).json(result);
+  } catch (error) {
+    logger.error('Error in getMyAppointmentCount controller:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+      error: error.message
+    });
+  }
+}
 module.exports = {
   createAppointment,
   updateAppointment,
@@ -278,5 +451,8 @@ module.exports = {
   cancelAppointment,
   getAppointmentsByView,
   getTodayAppointments,
-  sendAppointmentReminders
+  sendAppointmentReminders,
+  getMonthlyAppointmentCount,        // ← Add this
+  getCurrentMonthAppointmentCount,   // ← Add this
+  getMyAppointmentCount, 
 };

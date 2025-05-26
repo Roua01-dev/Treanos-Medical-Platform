@@ -1,4 +1,4 @@
-// src/server.js
+// appointment-service/src/server.js
 const express = require('express');
 const cors = require('cors');
 const cron = require('node-cron');
@@ -8,7 +8,8 @@ const { connectDB, disconnectDB } = require('./config/db');
 const rabbitmq = require('./config/rabbitmq');
 const appointmentRoutes = require('./routes/appointmentRoutes');
 const appointmentService = require('./services/appointmentService');
-
+const { startAuthConsumer } = require('./services/authConsumer');
+const waitingRoomRoutes = require('./routes/waitingRoomRoutes');
 // Initialize Express app
 const app = express();
 
@@ -19,11 +20,46 @@ app.use(express.json());
 // Request logging middleware
 app.use((req, res, next) => {
   logger.info(`${req.method} ${req.url}`);
+  
+  // Log request headers for debugging token issues
+  if (req.headers.authorization) {
+    console.log('Authorization header found:', req.headers.authorization.substring(0, 20) + '...');
+  } else {
+    console.log('No authorization header found');
+  }
+  
   next();
 });
 
+// Connect to services first to ensure they're ready before accepting requests
+async function initializeServices() {
+  try {
+    // Connect to MongoDB
+    console.log('Connecting to MongoDB...');
+    await connectDB();
+    
+    // Connect to RabbitMQ
+    console.log('Connecting to RabbitMQ...');
+    await rabbitmq.connect();
+    
+    // Start auth consumer to listen for token updates
+    console.log('Starting auth consumer...');
+    await startAuthConsumer().catch(err => {
+      console.error('Failed to start auth consumer:', err);
+      // Don't exit, just log the error
+    });
+    
+    console.log('All services connected successfully');
+    return true;
+  } catch (error) {
+    console.error('Failed to initialize services:', error);
+    return false;
+  }
+}
+
 // Routes
 app.use('/api/appointments', appointmentRoutes);
+app.use('/api/waiting-room', waitingRoomRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -45,15 +81,16 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Connect to MongoDB and start server
+// Start the server
 async function startServer() {
   try {
-    // Connect to MongoDB
-    await connectDB();
+    // Initialize services first
+    const servicesReady = await initializeServices();
     
-    // Connect to RabbitMQ
-    await rabbitmq.connect();
-    logger.info('Connected to RabbitMQ');
+    if (!servicesReady) {
+      logger.error('Failed to connect to required services. Exiting...');
+      process.exit(1);
+    }
     
     // Schedule appointment reminders using cron
     cron.schedule(config.reminderCron, async () => {

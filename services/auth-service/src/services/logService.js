@@ -44,6 +44,25 @@ module.exports = {
       }
     }
     
+    // Action filter
+    if (filters.action) {
+      if (Array.isArray(filters.action)) {
+        query.action = { $in: filters.action };
+      } else {
+        query.action = filters.action;
+      }
+    }
+    
+    // Resource type filter
+    if (filters.resourceType) {
+      query.resourceType = filters.resourceType;
+    }
+    
+    // Resource ID filter
+    if (filters.resourceId) {
+      query.resourceId = filters.resourceId;
+    }
+    
     // IP address
     if (filters.ipAddress) {
       query.ipAddress = filters.ipAddress;
@@ -96,30 +115,37 @@ module.exports = {
   },
   
   /**
-   * Get event types for filtering
-   * @returns {Array} List of all event types
+   * Get logs for a specific resource
+   * @param {String} resourceType - Resource type
+   * @param {String} resourceId - Resource ID
+   * @param {Object} filters - Additional filters
+   * @param {Number} page - Page number
+   * @param {Number} limit - Items per page
+   * @returns {Object} Resource logs with pagination
    */
-  getEventTypes() {
-    return [
-      'LOGIN', 
-      'LOGIN_ATTEMPT',
-      'LOGIN_FAILED',
-      'LOGOUT',
-      'REGISTER', 
-      '2FA_SENT',
-      '2FA_VERIFIED',
-      '2FA_FAILED',
-      'PASSWORD_RESET',
-      'PASSWORD_RESET_REQUEST',
-      'USER_CREATED',
-      'USER_UPDATED',
-      'USER_DELETED',
-      'ROLE_CREATED',
-      'ROLE_UPDATED',
-      'ROLE_DELETED',
-      'PERMISSION_GRANTED',
-      'PERMISSION_REVOKED'
-    ];
+  async getResourceLogs(resourceType, resourceId, filters = {}, page = 1, limit = 20) {
+    return this.getLogs(
+      { ...filters, resourceType, resourceId },
+      page,
+      limit
+    );
+  },
+  
+  /**
+   * Get all event types for filtering
+   * @returns {Object} Object with event types, actions, and resource types
+   */
+  async getLogCategories() {
+    // Get distinct values from the log collection
+    const eventTypes = await LogEntry.distinct('eventType');
+    const actions = await LogEntry.distinct('action');
+    const resourceTypes = await LogEntry.distinct('resourceType');
+    
+    return {
+      eventTypes: eventTypes.sort(),
+      actions: actions.sort(),
+      resourceTypes: resourceTypes.sort()
+    };
   },
   
   /**
@@ -147,6 +173,10 @@ module.exports = {
       }
     }
     
+    if (filters.action) query.action = filters.action;
+    if (filters.resourceType) query.resourceType = filters.resourceType;
+    if (filters.resourceId) query.resourceId = filters.resourceId;
+    
     // Get all matching logs (no pagination)
     const logs = await LogEntry.find(query)
       .populate('userId', 'email')
@@ -154,11 +184,13 @@ module.exports = {
       .sort('-timestamp');
       
     // Convert to CSV
-    const headers = 'Timestamp,Event Type,User,Target,Message,IP Address\n';
+    const headers = 'Timestamp,Event Type,Action,Resource Type,User,Target,Message,IP Address\n';
     
     const rows = logs.map(log => {
       const timestamp = log.timestamp.toISOString();
-      const eventType = log.eventType;
+      const eventType = log.eventType || '';
+      const action = log.action || '';
+      const resourceType = log.resourceType || '';
       const user = log.userId ? log.userId.email : 'System';
       const target = log.targetId ? log.targetId.email : '';
       const message = log.message || '';
@@ -176,6 +208,8 @@ module.exports = {
       return [
         timestamp,
         escapeCsv(eventType),
+        escapeCsv(action),
+        escapeCsv(resourceType),
         escapeCsv(user),
         escapeCsv(target),
         escapeCsv(message),

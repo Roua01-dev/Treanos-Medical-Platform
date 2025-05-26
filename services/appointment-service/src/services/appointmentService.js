@@ -3,7 +3,7 @@ const Appointment = require('../models/appointment');
 const EmailService = require('./emailService');
 const rabbitmq = require('../config/rabbitmq');
 const logger = require('../config/logger');
-const { QUEUES } = require('../config/rabbitmq');
+const config = require('../config/config');
 
 /**
  * Check for scheduling conflicts
@@ -79,6 +79,8 @@ function convertTimeToMinutes(time) {
  */
 async function createAppointment(appointmentData) {
   try {
+    logger.debug('Creating appointment with data:', appointmentData);
+    
     // Validate required fields
     const requiredFields = ['patientName', 'doctorId', 'doctorName', 'date', 'time', 'type'];
     for (const field of requiredFields) {
@@ -96,6 +98,7 @@ async function createAppointment(appointmentData) {
     });
     
     if (hasConflict) {
+      logger.warn('Scheduling conflict detected:', conflictingAppointment);
       return {
         success: false,
         message: 'Scheduling conflict detected',
@@ -108,12 +111,24 @@ async function createAppointment(appointmentData) {
     const appointment = new Appointment(appointmentData);
     await appointment.save();
     
-    // Publish to RabbitMQ
-    await rabbitmq.publish(QUEUES.APPOINTMENT_CREATED, appointment.toObject());
+    logger.info(`Appointment created successfully: ID ${appointment._id}`);
+    
+    // Publish to RabbitMQ - Use try/catch to handle potential errors
+    try {
+      await rabbitmq.publish(config.rabbitmq.queues.appointmentCreated, appointment.toObject());
+      logger.info('Published appointment created event to RabbitMQ');
+    } catch (mqError) {
+      logger.warn('Failed to publish to RabbitMQ:', mqError.message);
+      // Continue anyway - don't let RabbitMQ issues prevent appointment creation
+    }
     
     // Send email notification
     if (appointment.patientContact?.email) {
-      await EmailService.sendAppointmentCreatedEmail(appointment);
+      try {
+        await EmailService.sendAppointmentCreatedEmail(appointment);
+      } catch (emailError) {
+        logger.warn('Failed to send email notification:', emailError.message);
+      }
     }
     
     return {
@@ -137,6 +152,8 @@ async function createAppointment(appointmentData) {
  */
 async function updateAppointment(id, updateData) {
   try {
+    logger.debug(`Updating appointment ${id} with data:`, updateData);
+    
     // Find appointment
     const appointment = await Appointment.findById(id);
     if (!appointment) {
@@ -149,7 +166,7 @@ async function updateAppointment(id, updateData) {
     // Check for conflicts if date/time changed
     if (updateData.date || updateData.time) {
       const { hasConflict, conflictingAppointment } = await checkForConflicts({
-        doctorId: appointment.doctorId,
+        doctorId: updateData.doctorId || appointment.doctorId,
         date: updateData.date || appointment.date,
         time: updateData.time || appointment.time,
         duration: updateData.duration || appointment.duration,
@@ -157,6 +174,7 @@ async function updateAppointment(id, updateData) {
       });
       
       if (hasConflict) {
+        logger.warn('Scheduling conflict detected during update:', conflictingAppointment);
         return {
           success: false,
           message: 'Scheduling conflict detected',
@@ -184,17 +202,34 @@ async function updateAppointment(id, updateData) {
       { new: true, runValidators: true }
     );
     
-    // Publish event based on update type
-    if (updateData.status === 'Cancelled') {
-      await rabbitmq.publish(QUEUES.APPOINTMENT_CANCELLED, updatedAppointment.toObject());
-      if (updatedAppointment.patientContact?.email) {
-        await EmailService.sendAppointmentCancelledEmail(updatedAppointment);
+    logger.info(`Appointment updated successfully: ID ${updatedAppointment._id}`);
+    
+    // Publish event based on update type with error handling
+    try {
+      if (updateData.status === 'Cancelled') {
+        await rabbitmq.publish(config.rabbitmq.queues.appointmentCancelled, updatedAppointment.toObject());
+        
+        if (updatedAppointment.patientContact?.email) {
+          try {
+            await EmailService.sendAppointmentCancelledEmail(updatedAppointment);
+          } catch (emailError) {
+            logger.warn('Failed to send cancellation email:', emailError.message);
+          }
+        }
+      } else {
+        await rabbitmq.publish(config.rabbitmq.queues.appointmentUpdated, updatedAppointment.toObject());
+        
+        if (updatedAppointment.patientContact?.email) {
+          try {
+            await EmailService.sendAppointmentUpdatedEmail(updatedAppointment);
+          } catch (emailError) {
+            logger.warn('Failed to send update email:', emailError.message);
+          }
+        }
       }
-    } else {
-      await rabbitmq.publish(QUEUES.APPOINTMENT_UPDATED, updatedAppointment.toObject());
-      if (updatedAppointment.patientContact?.email) {
-        await EmailService.sendAppointmentUpdatedEmail(updatedAppointment);
-      }
+    } catch (mqError) {
+      logger.warn('Failed to publish to RabbitMQ:', mqError.message);
+      // Continue anyway
     }
     
     return {
@@ -217,6 +252,8 @@ async function updateAppointment(id, updateData) {
  */
 async function getAppointments(filters = {}) {
   try {
+    logger.debug('Getting appointments with filters:', filters);
+    
     const {
       doctorId,
       patientName,
@@ -267,6 +304,8 @@ async function getAppointments(filters = {}) {
     
     const total = await Appointment.countDocuments(query);
     
+    logger.info(`Found ${total} appointments matching query`);
+    
     return {
       success: true,
       total,
@@ -290,6 +329,8 @@ async function getAppointments(filters = {}) {
  */
 async function getAppointmentById(id) {
   try {
+    logger.debug(`Getting appointment by ID: ${id}`);
+    
     const appointment = await Appointment.findById(id);
     
     if (!appointment) {
@@ -298,6 +339,8 @@ async function getAppointmentById(id) {
         message: 'Appointment not found'
       };
     }
+    
+    logger.info(`Found appointment: ${id}`);
     
     return {
       success: true,
@@ -319,6 +362,8 @@ async function getAppointmentById(id) {
  */
 async function getTodayAppointments(doctorId) {
   try {
+    logger.debug(`Getting today's appointments${doctorId ? ` for doctor ${doctorId}` : ''}`);
+    
     const today = new Date();
     const startOfDay = new Date(today);
     startOfDay.setHours(0, 0, 0, 0);
@@ -337,6 +382,8 @@ async function getTodayAppointments(doctorId) {
     
     const appointments = await Appointment.find(query)
       .sort({ time: 1 });
+    
+    logger.info(`Found ${appointments.length} appointments for today`);
     
     return {
       success: true,
@@ -358,7 +405,9 @@ async function getTodayAppointments(doctorId) {
  */
 async function handleWaitingRoomUpdate(data) {
   try {
-    const { appointmentId, status, notes } = data;
+    const { appointmentId, status, notes, userId } = data;
+    
+    logger.debug(`Handling waiting room update for appointment ${appointmentId} - status: ${status}`);
     
     // Find appointment
     const appointment = await Appointment.findById(appointmentId);
@@ -371,16 +420,23 @@ async function handleWaitingRoomUpdate(data) {
     }
     
     // Update status
+    const oldStatus = appointment.status;
     appointment.status = status;
+    
     if (notes) {
       appointment.notes = appointment.notes 
         ? `${appointment.notes}\n${notes}` 
         : notes;
     }
     
+    // Set updatedBy if userId provided
+    if (userId) {
+      appointment.updatedBy = userId;
+    }
+    
     await appointment.save();
     
-    logger.info(`Updated appointment ${appointmentId} status to ${status}`);
+    logger.info(`Updated appointment ${appointmentId} status from ${oldStatus} to ${status}`);
     
     return {
       success: true,
@@ -401,6 +457,8 @@ async function handleWaitingRoomUpdate(data) {
  */
 async function scheduleReminders() {
   try {
+    logger.debug('Scheduling appointment reminders for tomorrow');
+    
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     
@@ -421,13 +479,17 @@ async function scheduleReminders() {
     
     for (const appointment of appointments) {
       if (appointment.patientContact?.email) {
-        await EmailService.sendAppointmentReminderEmail(appointment);
-        
-        // Mark reminder as sent
-        appointment.reminderSent = true;
-        await appointment.save();
-        
-        successCount++;
+        try {
+          await EmailService.sendAppointmentReminderEmail(appointment);
+          
+          // Mark reminder as sent
+          appointment.reminderSent = true;
+          await appointment.save();
+          
+          successCount++;
+        } catch (emailError) {
+          logger.warn(`Failed to send reminder for appointment ${appointment._id}:`, emailError.message);
+        }
       }
     }
     
@@ -446,7 +508,78 @@ async function scheduleReminders() {
     };
   }
 }
+/**
+ * Get total appointment count for a doctor in a specific month
+ * @param {string} doctorId - Doctor ID
+ * @param {number} year - Year (e.g., 2024)
+ * @param {number} month - Month (1-12)
+ * @returns {Object} - Total appointment count
+ */
+async function getDoctorMonthlyAppointmentCount(doctorId, year, month) {
+  try {
+    logger.debug(`Getting appointment count for doctor ${doctorId} for ${year}-${month}`);
+    
+    // Validate inputs
+    if (!doctorId || !year || !month) {
+      return {
+        success: false,
+        message: 'Doctor ID, year, and month are required'
+      };
+    }
+    
+    if (month < 1 || month > 12) {
+      return {
+        success: false,
+        message: 'Month must be between 1 and 12'
+      };
+    }
+    
+    // Create date range for the specified month
+    const startOfMonth = new Date(year, month - 1, 1); // 1st day of month
+    const endOfMonth = new Date(year, month, 0, 23, 59, 59, 999); // Last day of month
+    
+    // Count appointments for the doctor in this month
+    const appointmentCount = await Appointment.countDocuments({
+      doctorId: doctorId,
+      date: {
+        $gte: startOfMonth,
+        $lte: endOfMonth
+      },
+      status: { $nin: ['Cancelled', 'No-show'] } // Exclude cancelled and no-show
+    });
+    
+    logger.info(`Doctor ${doctorId} has ${appointmentCount} appointments in ${year}-${month}`);
+    
+    return {
+      success: true,
+      doctorId,
+      year,
+      month,
+      monthName: new Date(year, month - 1).toLocaleDateString('en-US', { month: 'long' }),
+      totalAppointments: appointmentCount
+    };
+    
+  } catch (error) {
+    logger.error('Error getting monthly appointment count:', error);
+    return {
+      success: false,
+      message: error.message
+    };
+  }
+}
 
+/**
+ * Get current month appointment count for a doctor
+ * @param {string} doctorId - Doctor ID
+ * @returns {Object} - Current month appointment count
+ */
+async function getDoctorCurrentMonthAppointmentCount(doctorId) {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1; // getMonth() returns 0-11, we need 1-12
+  
+  return await getDoctorMonthlyAppointmentCount(doctorId, year, month);
+}
 module.exports = {
   createAppointment,
   updateAppointment,
@@ -454,5 +587,7 @@ module.exports = {
   getAppointmentById,
   getTodayAppointments,
   handleWaitingRoomUpdate,
-  scheduleReminders
+  scheduleReminders,
+  getDoctorMonthlyAppointmentCount,        // ← Add this
+  getDoctorCurrentMonthAppointmentCount,
 };

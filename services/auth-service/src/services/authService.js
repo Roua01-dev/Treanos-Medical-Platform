@@ -1,362 +1,374 @@
 // services/authService.js
-const crypto = require('crypto');
-const User = require('../models/User');
-const Role = require('../models/Role');
-const jwtUtil = require('../utils/jwt');
-const emailUtil = require('../utils/email');
-const logger = require('../utils/logger');
-const { rabbitMQ } = require('../utils/rabbitmq');
-const { log } = require('console');
-const bcrypt = require('bcryptjs');
+const crypto = require("crypto");
+const User = require("../models/User");
+const Role = require("../models/Role");
+const jwtUtil = require("../utils/jwt");
+const emailUtil = require("../utils/email");
+const logger = require("../utils/logger");
+const { rabbitMQ } = require("../utils/rabbitmq");
+const { log } = require("console");
+const bcrypt = require("bcryptjs");
+const rabbitmq = require("../utils/rabbitmq");
 
 // Authentication service
 module.exports = {
   /**
-   * User login
-   * @param {String} email - User email
-   * @param {String} password - User password
-   * @param {Object} req - Express request object
-   * @returns {Object} Login response with tokens
+   * User login - FIXED
    */
   async login(email, password, req) {
-    // Input validation
-    if (!email || !password) {
-      throw new Error('Email and password required');
-    }
-    console.log("password input: ",password)
-    // Find user and populate role
-    const user = await User.findOne({ email }).populate('role');
-    if (!user || !user.active) {
+    try {
+      // Input validation
+      if (!email || !password) {
+        console.log("Missing email or password");
+        throw new Error("Email and password required");
+      }
+
+      console.log("Login attempt for:", email);
+
+      // FIXED: Find user and populate role properly
+      const user = await User.findOne({ email }).populate("role");
+      
+      if (!user || !user.active) {
+        await logger.auth("LOGIN_FAILED", null, "Invalid credentials", req, { email });
+        throw new Error("Invalid credentials");
+      }
+
+      // FIXED: Check if role exists and is populated
+      if (!user.role) {
+        console.error("User found but role is null:", user._id);
+        await logger.auth("LOGIN_FAILED", user._id, "User has no role assigned", req);
+        throw new Error("User account configuration error - no role assigned");
+      }
+
+      console.log("Found user:", user._id);
+      console.log("User role:", user.role);
+
+      // Password verification
+      const isMatch = await bcrypt.compare(password, user.password);
+      console.log("Password match:", isMatch);
+
+      if (!isMatch) {
+        await logger.auth("LOGIN_FAILED", user._id, "Invalid password", req);
+        throw new Error("Invalid credentials");
+      }
+
       // Log login attempt
-      await logger.auth('LOGIN_FAILED', null, 'Invalid credentials', req, { email });
-      throw new Error('Invalid credentials');
-    }
-    const salt = await bcrypt.genSalt(10);
-      const hashedPassword = await bcrypt.hash(password, salt);
-    // Check password
-    const isMatch = await user.comparePassword(hashedPassword);
-    if (!isMatch) {
-      // Log failed login
-      await logger.auth('LOGIN_FAILED', user._id, 'Invalid password', req);
-      throw new Error('Invalid credentials');
-    }
+      await logger.auth("LOGIN_ATTEMPT", user._id, "Login attempt", req);
 
-    // Log login attempt
-    await logger.auth('LOGIN_ATTEMPT', user._id, 'Login attempt', req);
+      // Handle 2FA if enabled
+      if (user.twoFactorEnabled) {
+        const code = crypto.randomInt(100000, 999999).toString();
+        user.twoFactorCode = code;
+        user.twoFactorExpires = new Date(Date.now() + 600000); // 10 minutes
+        await user.save();
 
-    // Handle 2FA if enabled
-    if (user.twoFactorEnabled) {
-      const code = crypto.randomInt(100000, 999999).toString();
-      user.twoFactorCode = code;
-      user.twoFactorExpires = new Date(Date.now() + 600000); // 10 minutes
+        await emailUtil.sendTemplatedEmail(email, "twoFactorCode", code);
+        await logger.auth("2FA_SENT", user._id, "2FA code sent", req);
+
+        return { twoFactorRequired: true, userId: user._id };
+      }
+
+      // Update last login time
+      user.lastLogin = new Date();
       await user.save();
-      
-      // Send 2FA code via email
-      await emailUtil.sendTemplatedEmail(
-        email,
-        'twoFactorCode',
-        code
-      );
-      
-      // Log 2FA code sent
-      await logger.auth('2FA_SENT', user._id, '2FA code sent', req);
-      
-      return { twoFactorRequired: true, userId: user._id };
+
+      // FIXED: Generate tokens with consistent payload structure
+      const tokenPayload = {
+        id: user._id,
+        userId: user._id,
+        email: user.email,
+        role: user.role.name, // FIXED: Make sure role.name exists
+        permissions: user.role.permissions || [], // FIXED: Handle undefined permissions
+        iat: Math.floor(Date.now() / 1000)
+      };
+
+      const accessToken = jwtUtil.generateAccessToken(tokenPayload);
+      const refreshToken = jwtUtil.generateRefreshToken(user._id);
+
+      // Generate service token
+      const serviceToken = jwtUtil.generateServiceToken({
+        id: user._id,
+        userId: user._id,
+        email: user.email,
+        role: user.role.name,
+        permissions: user.role.permissions || [],
+        service: 'auth-service',
+        timestamp: new Date().toISOString()
+      });
+
+      // Log successful login
+      await logger.auth("LOGIN", user._id, "Successful login", req);
+
+      // FIXED: Send to RabbitMQ with error handling
+      try {
+        await rabbitmq.sendMessage("auth-tokens", {
+          type: "token.issued",
+          token: serviceToken,
+          userId: user._id.toString(),
+          userRole: user.role.name,
+          userPermissions: user.role.permissions || [],
+          action: "login",
+          timestamp: new Date().toISOString()
+        });
+        console.log("Token sent to RabbitMQ successfully");
+      } catch (mqError) {
+        console.error("Failed to send token to RabbitMQ:", mqError.message);
+        // Don't fail the login if RabbitMQ fails
+      }
+
+      return {
+        accessToken,
+        refreshToken,
+        serviceToken,
+        user: user.toJSON(),
+        expiresIn: 900,
+      };
+    } catch (error) {
+      console.error("Login error:", error);
+      throw error;
     }
-
-    // Update last login time
-    user.lastLogin = new Date();
-    await user.save();
-
-    // Generate tokens
-    const tokenPayload = {
-      id: user._id,
-      role: user.role.name,
-      permissions: user.role.permissions
-    };
-    
-    const accessToken = jwtUtil.generateAccessToken(tokenPayload);
-    const refreshToken = jwtUtil.generateRefreshToken(user._id);
-    
-    // Generate service token for cross-service communication
-    const serviceToken = jwtUtil.generateServiceToken({
-      userId: user._id,
-      role: user.role.name,
-      service: 'auth-service'
-    });
-
-    // Log successful login
-    await logger.auth('LOGIN', user._id, 'Successful login', req);
-    
-    // Distribute token to other microservices
-    await rabbitMQ.distributeToken(user._id, {
-      accessToken,
-      serviceToken,
-      userId: user._id,
-      role: user.role.name,
-      permissions: user.role.permissions
-    });
-
-    // Return user data and tokens
-    return { 
-      accessToken,
-      refreshToken,
-      serviceToken,
-      user: user.toJSON(), 
-      expiresIn: 900 // 15 minutes in seconds
-    };
   },
 
   /**
-   * Verify 2FA code
-   * @param {String} userId - User ID
-   * @param {String} code - 2FA code
-   * @param {Object} req - Express request object
-   * @returns {Object} Login response with tokens
-   */
-  async verify2FA(userId, code, req) {
-    // Find user with valid 2FA code
-    const user = await User.findOne({
-      _id: userId,
-      twoFactorCode: code,
-      twoFactorExpires: { $gt: Date.now() }
-    }).populate('role');
-    
-    if (!user) {
-      await logger.auth('2FA_FAILED', userId, 'Invalid 2FA code', req);
-      throw new Error('Invalid or expired code');
-    }
-    
-    // Clear 2FA code
-    user.twoFactorCode = undefined;
-    user.twoFactorExpires = undefined;
-    user.lastLogin = new Date();
-    await user.save();
-    
-    // Generate tokens
-    const tokenPayload = {
-      id: user._id,
-      role: user.role.name,
-      permissions: user.role.permissions
-    };
-    
-    const accessToken = jwtUtil.generateAccessToken(tokenPayload);
-    const refreshToken = jwtUtil.generateRefreshToken(user._id);
-    
-    // Generate service token
-    const serviceToken = jwtUtil.generateServiceToken({
-      userId: user._id,
-      role: user.role.name,
-      service: 'auth-service'
-    });
-    
-    // Log successful 2FA
-    await logger.auth('2FA_VERIFIED', user._id, '2FA verified, login successful', req);
-    
-    // Distribute token to other microservices
-    await rabbitMQ.distributeToken(user._id, {
-      accessToken,
-      serviceToken,
-      userId: user._id,
-      role: user.role.name,
-      permissions: user.role.permissions
-    });
-    
-    return {
-      accessToken,
-      refreshToken,
-      serviceToken,
-      user: user.toJSON(),
-      expiresIn: 900 // 15 minutes in seconds
-    };
-  },
-
-  /**
-   * User registration
-   * @param {Object} userData - User data
-   * @param {Object} req - Express request object
-   * @returns {Object} Created user
+   * User registration - FIXED
    */
   async register(userData, req) {
-    // Validate required fields
-    const requiredFields = ['email', 'password', 'firstname', 'lastname', 'role'];
-    const missingFields = requiredFields.filter(field => !userData[field]);
-    
-    if (missingFields.length > 0) {
-      throw new Error(`Missing fields: ${missingFields.join(', ')}`);
-    }
-  
-    // Role validation - lookup by name
-    const role = await Role.findOne({ name: userData.role });
-    if (!role) {
-      throw new Error(`Invalid role: ${userData.role}`);
-    }
-    
-    // Specialty validation for doctors
-    if (userData.role === 'Doctor' && !userData.specialite) {
-      throw new Error('Specialty required for doctors');
-    }
-  
-    // Check if email already exists
-    const existingUser = await User.findOne({ email: userData.email });
-    if (existingUser) {
-      throw new Error('Email already registered');
-    }
-  
-    // Create user - initially with emailVerified = false
-    const user = new User({
-      ...userData,
-      role: role._id,
-      emailVerified: false
-    });
-  
-    await user.save();
-  
-    // Log registration
-    await logger.auth('REGISTER', user._id, `Registered as ${userData.role}`, req);
-  
-    // Send welcome email
     try {
-      await emailUtil.sendTemplatedEmail(
-        userData.email,
-        'welcome',
-        user
-      );
-      
-      // Email was sent successfully, mark email as verified
-      user.emailVerified = true;
+      console.log("Registration attempt for:", userData.email);
+      console.log("Role requested:", userData.role);
+
+      // Validate required fields
+      const requiredFields = ["email", "password", "firstname", "lastname", "role"];
+      const missingFields = requiredFields.filter((field) => !userData[field]);
+
+      if (missingFields.length > 0) {
+        throw new Error(`Missing fields: ${missingFields.join(", ")}`);
+      }
+
+      // FIXED: Role validation - lookup by name with error handling
+      const role = await Role.findOne({ name: userData.role });
+      if (!role) {
+        console.error("Role not found:", userData.role);
+        const availableRoles = await Role.find({}, 'name');
+        console.log("Available roles:", availableRoles.map(r => r.name));
+        throw new Error(`Invalid role: ${userData.role}. Available roles: ${availableRoles.map(r => r.name).join(', ')}`);
+      }
+
+      console.log("Role found:", role);
+
+      // Specialty validation for doctors
+      if (userData.role === "Doctor" && !userData.specialite) {
+        throw new Error("Specialty required for doctors");
+      }
+
+      // Check if email already exists
+      const existingUser = await User.findOne({ email: userData.email });
+      if (existingUser) {
+        throw new Error("Email already registered");
+      }
+
+      // FIXED: Create user with proper role assignment
+      const user = new User({
+        ...userData,
+        role: role._id, // Assign the role ObjectId
+        emailVerified: false,
+      });
+
       await user.save();
-      
-      // Log email verification
-      await logger.auth('EMAIL_VERIFIED', user._id, 'Email verified on registration', req);
+      console.log("User created:", user._id);
+
+      // Log registration
+      await logger.auth("REGISTER", user._id, `Registered as ${userData.role}`, req);
+
+      // Send welcome email
+      try {
+        await emailUtil.sendTemplatedEmail(userData.email, "welcome", user);
+        // Email was sent successfully, mark email as verified
+        user.emailVerified = true;
+        await user.save();
+        await logger.auth("EMAIL_VERIFIED", user._id, "Email verified on registration", req);
+      } catch (error) {
+        console.error("Failed to send welcome email:", error);
+        // Don't fail registration if email fails
+      }
+
+      // FIXED: Notify other services with proper error handling
+      try {
+        await rabbitmq.sendMessage("user-service", {
+          type: "user.created",
+          userId: user._id,
+          role: role.name,
+          email: user.email,
+          name: `${user.firstname} ${user.lastname}`,
+        });
+        console.log("User creation event sent to RabbitMQ");
+      } catch (mqError) {
+        console.error("Failed to send user creation event:", mqError.message);
+        // Don't fail registration if RabbitMQ fails
+      }
+
+      // FIXED: Get fresh user data with populated role
+      const updatedUser = await User.findById(user._id).populate("role");
+      return updatedUser.toJSON();
     } catch (error) {
-      // Email failed to send, but don't fail registration
-      console.error('Failed to send welcome email:', error);
+      console.error("Registration error:", error);
+      throw error;
     }
-    
-    // Notify other services about new user
-    await rabbitMQ.sendToService('user-service', 'user.created', {
-      userId: user._id,
-      role: role.name,
-      email: user.email,
-      name: `${user.firstname} ${user.lastname}`
-    });
-  
-    // Get fresh user data with emailVerified status
-    const updatedUser = await User.findById(user._id).populate('role');
-    return updatedUser.toJSON();
   },
+
   /**
-   * Refresh access token
-   * @param {String} refreshToken - Refresh token
-   * @returns {Object} New access token
+   * Verify 2FA - FIXED
+   */
+  async verify2FA(userId, code, req) {
+    try {
+      // FIXED: Find user with populated role
+      const user = await User.findOne({
+        _id: userId,
+        twoFactorCode: code,
+        twoFactorExpires: { $gt: Date.now() },
+      }).populate("role");
+
+      if (!user) {
+        await logger.auth("2FA_FAILED", userId, "Invalid 2FA code", req);
+        throw new Error("Invalid or expired code");
+      }
+
+      // FIXED: Check if role exists
+      if (!user.role) {
+        throw new Error("User account configuration error - no role assigned");
+      }
+
+      // Clear 2FA code
+      user.twoFactorCode = undefined;
+      user.twoFactorExpires = undefined;
+      user.lastLogin = new Date();
+      await user.save();
+
+      // Generate tokens
+      const tokenPayload = {
+        id: user._id,
+        userId: user._id,
+        email: user.email,
+        role: user.role.name,
+        permissions: user.role.permissions || [],
+        iat: Math.floor(Date.now() / 1000)
+      };
+
+      const accessToken = jwtUtil.generateAccessToken(tokenPayload);
+      const refreshToken = jwtUtil.generateRefreshToken(user._id);
+
+      // Generate service token
+      const serviceToken = jwtUtil.generateServiceToken({
+        id: user._id,
+        userId: user._id,
+        email: user.email,
+        role: user.role.name,
+        permissions: user.role.permissions || [],
+        service: "auth-service",
+        timestamp: new Date().toISOString()
+      });
+
+      await logger.auth("2FA_VERIFIED", user._id, "2FA verified, login successful", req);
+
+      // Send to RabbitMQ with error handling
+      try {
+        await rabbitmq.sendMessage("auth-tokens", {
+          type: "token.issued",
+          token: serviceToken,
+          userId: user._id.toString(),
+          userRole: user.role.name,
+          userPermissions: user.role.permissions || [],
+          action: "login_2fa",
+          timestamp: new Date().toISOString()
+        });
+      } catch (mqError) {
+        console.error("Failed to send token to RabbitMQ:", mqError.message);
+      }
+
+      return {
+        accessToken,
+        refreshToken,
+        serviceToken,
+        user: user.toJSON(),
+        expiresIn: 900,
+      };
+    } catch (error) {
+      console.error("2FA verification error:", error);
+      throw error;
+    }
+  },
+
+  /**
+   * Refresh token - FIXED
    */
   async refreshToken(refreshToken) {
-    if (!refreshToken) {
-      throw new Error('Refresh token required');
+    try {
+      if (!refreshToken) {
+        throw new Error("Refresh token required");
+      }
+
+      const decoded = jwtUtil.verifyRefreshToken(refreshToken);
+      
+      // FIXED: Get user with populated role
+      const user = await User.findById(decoded.id).populate("role");
+      
+      if (!user || !user.active) {
+        throw new Error("Invalid refresh token");
+      }
+
+      // FIXED: Check if role exists
+      if (!user.role) {
+        throw new Error("User account configuration error - no role assigned");
+      }
+
+      // Generate new tokens
+      const tokenPayload = {
+        id: user._id,
+        userId: user._id,
+        email: user.email,
+        role: user.role.name,
+        permissions: user.role.permissions || [],
+        iat: Math.floor(Date.now() / 1000)
+      };
+
+      const accessToken = jwtUtil.generateAccessToken(tokenPayload);
+
+      // Generate new service token
+      const serviceToken = jwtUtil.generateServiceToken({
+        id: user._id,
+        userId: user._id,
+        email: user.email,
+        role: user.role.name,
+        permissions: user.role.permissions || [],
+        service: 'auth-service',
+        timestamp: new Date().toISOString()
+      });
+
+      // Send to RabbitMQ with error handling
+      try {
+        await rabbitmq.sendMessage('auth-tokens', {
+          type: 'token.refreshed',
+          token: serviceToken,
+          userId: user._id.toString(),
+          userRole: user.role.name,
+          userPermissions: user.role.permissions || [],
+          action: 'refresh',
+          timestamp: new Date().toISOString()
+        });
+      } catch (mqError) {
+        console.error("Failed to send refresh token to RabbitMQ:", mqError.message);
+      }
+
+      return {
+        accessToken,
+        serviceToken,
+        expiresIn: 900
+      };
+    } catch (error) {
+      console.error("Refresh token error:", error);
+      throw error;
     }
-    
-    // Verify refresh token
-    const decoded = jwtUtil.verifyRefreshToken(refreshToken);
-    
-    // Get user with role
-    const user = await User.findById(decoded.id).populate('role');
-    if (!user || !user.active) {
-      throw new Error('Invalid refresh token');
-    }
-    
-    // Generate new access token
-    const tokenPayload = {
-      id: user._id,
-      role: user.role.name,
-      permissions: user.role.permissions
-    };
-    
-    const accessToken = jwtUtil.generateAccessToken(tokenPayload);
-    
-    // Generate new service token
-    const serviceToken = jwtUtil.generateServiceToken({
-      userId: user._id,
-      role: user.role.name,
-      service: 'auth-service'
-    });
-    
-    // Distribute token to other microservices
-    await rabbitMQ.distributeToken(user._id, {
-      accessToken,
-      serviceToken,
-      userId: user._id,
-      role: user.role.name,
-      permissions: user.role.permissions
-    });
-    
-    return {
-      accessToken,
-      serviceToken,
-      expiresIn: 900 // 15 minutes in seconds
-    };
-  },
-
-  /**
-   * Request password reset
-   * @param {String} email - User email
-   * @param {Object} req - Express request object
-   */
-  async requestPasswordReset(email, req) {
-    const user = await User.findOne({ email });
-    if (!user) {
-      // Don't reveal if user exists for security
-      return;
-    }
-
-    // Generate reset token
-    const token = crypto.randomBytes(32).toString('hex');
-    user.resetPasswordToken = token;
-    user.resetPasswordExpires = new Date(Date.now() + 3600000); // 1 hour
-    await user.save();
-
-    // Send password reset email
-    await emailUtil.sendTemplatedEmail(
-      email,
-      'resetPassword',
-      token
-    );
-
-    // Log password reset request
-    await logger.auth('PASSWORD_RESET_REQUEST', user._id, 'Password reset requested', req);
-  },
-
-  /**
-   * Reset password
-   * @param {String} token - Reset token
-   * @param {String} newPassword - New password
-   * @param {Object} req - Express request object
-   */
-  async resetPassword(token, newPassword, req) {
-    const user = await User.findOne({
-      resetPasswordToken: token,
-      resetPasswordExpires: { $gt: Date.now() }
-    });
-
-    if (!user) {
-      throw new Error('Invalid or expired token');
-    }
-
-    // Set new password
-    user.password = newPassword;
-    user.resetPasswordToken = undefined;
-    user.resetPasswordExpires = undefined;
-    await user.save();
-
-    // Log password reset
-    await logger.auth('PASSWORD_RESET', user._id, 'Password reset successful', req);
-    
-    // Notify other services about password change
-    await rabbitMQ.sendToService('user-service', 'user.password_changed', {
-      userId: user._id
-    });
-  },
-  
+  }, 
   /**
    * Send 2FA code
    * @param {String} email - User email
@@ -365,26 +377,22 @@ module.exports = {
   async send2FACode(email, req) {
     const user = await User.findOne({ email });
     if (!user) {
-      throw new Error('User not found');
+      throw new Error("User not found");
     }
-    
+
     // Generate 2FA code
     const code = crypto.randomInt(100000, 999999).toString();
     user.twoFactorCode = code;
     user.twoFactorExpires = new Date(Date.now() + 600000); // 10 minutes
     await user.save();
-    
+
     // Send 2FA code via email
-    await emailUtil.sendTemplatedEmail(
-      email,
-      'twoFactorCode',
-      code
-    );
-    
+    await emailUtil.sendTemplatedEmail(email, "twoFactorCode", code);
+
     // Log 2FA code sent
-    await logger.auth('2FA_SENT', user._id, '2FA code sent', req);
+    await logger.auth("2FA_SENT", user._id, "2FA code sent", req);
   },
-  
+
   /**
    * Toggle 2FA for a user
    * @param {String} userId - User ID
@@ -395,23 +403,23 @@ module.exports = {
   async toggle2FA(userId, enable, req) {
     const user = await User.findById(userId);
     if (!user) {
-      throw new Error('User not found');
+      throw new Error("User not found");
     }
-    
+
     user.twoFactorEnabled = enable;
     await user.save();
-    
+
     // Log 2FA toggle
     await logger.auth(
-      enable ? '2FA_ENABLED' : '2FA_DISABLED',
+      enable ? "2FA_ENABLED" : "2FA_DISABLED",
       user._id,
-      `2FA ${enable ? 'enabled' : 'disabled'}`,
+      `2FA ${enable ? "enabled" : "disabled"}`,
       req
     );
-    
+
     return user.toJSON();
   },
-  
+
   /**
    * Logout user
    * @param {String} userId - User ID
@@ -419,11 +427,208 @@ module.exports = {
    */
   async logout(userId, req) {
     // Log logout
-    await logger.auth('LOGOUT', userId, 'User logged out', req);
-    
+    await logger.auth("LOGOUT", userId, "User logged out", req);
+
     // Notify other services about logout
-    await rabbitMQ.sendToService('user-service', 'user.logout', {
-      userId
+    await rabbitmq.sendMessage("auth-tokens", {
+      type: "token.revoked",
+      userId: userId.toString(),
+      action: "logout",
+      timestamp: new Date().toISOString(),
     });
-  }
+  },
+  /**
+   * Forget password - Generate new password and send via email
+   * @param {String} email - User email
+   * @param {Object} req - Express request object
+   */
+  async forgetPassword(email, req) {
+    try {
+      console.log("🔍 Forget password request for:", email);
+
+      // Find user by email
+      const user = await User.findOne({ email }).populate("role");
+      
+      if (!user) {
+        console.log("❌ User not found for email:", email);
+        await logger.auth("FORGET_PASSWORD_FAILED", null, "Email not found", req, { email });
+        return {
+          success: true,
+          message: "If your email is registered, you will receive a new password shortly."
+        };
+      }
+
+      console.log("✅ User found:", user._id, user.email);
+
+      if (!user.active) {
+        console.log("❌ User account is inactive:", user._id);
+        await logger.auth("FORGET_PASSWORD_FAILED", user._id, "Account is inactive", req);
+        throw new Error("Account is inactive. Please contact support.");
+      }
+
+      // Generate new random password
+      const newPassword = crypto.randomBytes(8).toString('hex');
+      console.log("🔑 Generated new password:", newPassword);
+
+      // ✅ FIX: Update password directly in database to bypass pre-save hook
+      // This prevents double-hashing
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      console.log("🔒 Manually hashed password");
+
+      // Update directly in database without triggering pre-save middleware
+      await User.updateOne(
+        { _id: user._id },
+        { 
+          $set: { 
+            password: hashedPassword,
+            resetPasswordToken: undefined,
+            resetPasswordExpires: undefined
+          }
+        }
+      );
+      console.log("💾 Password updated directly in database");
+
+      // Verify the password was saved correctly
+      const updatedUser = await User.findById(user._id);
+      const testMatch = await bcrypt.compare(newPassword, updatedUser.password);
+      console.log("🧪 Password verification test:", testMatch);
+
+      if (!testMatch) {
+        console.error("❌ CRITICAL: Password verification failed after save!");
+        throw new Error("Password update failed. Please try again.");
+      }
+
+      // Log password reset
+      await logger.auth("FORGET_PASSWORD_SUCCESS", user._id, "New password generated and sent", req);
+
+      // Send new password via email
+      try {
+        await emailUtil.sendTemplatedEmail(email, "newPassword", {
+          name: `${user.firstname} ${user.lastname}`,
+          email: user.email,
+          newPassword: newPassword
+        });
+        console.log("📧 New password sent successfully to:", email);
+      } catch (emailError) {
+        console.error("❌ Failed to send new password email:", emailError);
+        throw new Error("Failed to send new password. Please try again later.");
+      }
+
+      // Notify other services
+      try {
+        await rabbitmq.sendMessage("auth-events", {
+          type: "password.reset",
+          userId: user._id.toString(),
+          email: user.email,
+          timestamp: new Date().toISOString()
+        });
+      } catch (mqError) {
+        console.error("⚠️ Failed to send password reset event:", mqError.message);
+      }
+
+      return {
+        success: true,
+        message: "A new password has been sent to your email address."
+      };
+
+    } catch (error) {
+      console.error("❌ Forget password error:", error);
+      throw error;
+    }
+  },
+  async changePassword(userId, currentPassword, newPassword, req) {
+    try {
+      console.log("🔄 Change password request for user:", userId);
+
+      if (!currentPassword || !newPassword) {
+        throw new Error("Current password and new password are required");
+      }
+
+      if (newPassword.length < 6) {
+        throw new Error("New password must be at least 6 characters long");
+      }
+
+      if (currentPassword === newPassword) {
+        throw new Error("New password must be different from current password");
+      }
+
+      const user = await User.findById(userId).populate("role");
+      
+      if (!user || !user.active) {
+        console.log("❌ User not found or inactive:", userId);
+        await logger.auth("CHANGE_PASSWORD_FAILED", userId, "User not found or inactive", req);
+        throw new Error("User account not found or inactive");
+      }
+
+      console.log("✅ User found:", user.email);
+
+      const isCurrentPasswordValid = await bcrypt.compare(currentPassword, user.password);
+      console.log("🧪 Current password verification:", isCurrentPasswordValid);
+
+      if (!isCurrentPasswordValid) {
+        console.log("❌ Current password verification failed");
+        await logger.auth("CHANGE_PASSWORD_FAILED", userId, "Invalid current password", req);
+        throw new Error("Current password is incorrect");
+      }
+
+      const hashedNewPassword = await bcrypt.hash(newPassword, 10);
+      console.log("🔒 New password hashed successfully");
+
+      await User.updateOne(
+        { _id: userId },
+        { 
+          $set: { 
+            password: hashedNewPassword,
+            resetPasswordToken: undefined,
+            resetPasswordExpires: undefined,
+            twoFactorCode: undefined,
+            twoFactorExpires: undefined
+          }
+        }
+      );
+      console.log("💾 Password updated in database");
+
+      const updatedUser = await User.findById(userId);
+      const testNewPassword = await bcrypt.compare(newPassword, updatedUser.password);
+      console.log("🧪 New password verification test:", testNewPassword);
+
+      if (!testNewPassword) {
+        console.error("❌ CRITICAL: New password verification failed!");
+        throw new Error("Password update failed. Please try again.");
+      }
+
+      await logger.auth("PASSWORD_CHANGED", userId, "Password changed successfully", req);
+
+      try {
+        await emailUtil.sendTemplatedEmail(user.email, "passwordChanged", {
+          name: `${user.firstname} ${user.lastname}`,
+          email: user.email,
+          timestamp: new Date().toLocaleString()
+        });
+        console.log("📧 Password change confirmation email sent");
+      } catch (emailError) {
+        console.error("⚠️ Failed to send confirmation email:", emailError.message);
+      }
+
+      try {
+        await rabbitmq.sendMessage("auth-events", {
+          type: "password.changed",
+          userId: userId.toString(),
+          email: user.email,
+          timestamp: new Date().toISOString()
+        });
+      } catch (mqError) {
+        console.error("⚠️ Failed to send password change event:", mqError.message);
+      }
+
+      return {
+        success: true,
+        message: "Password changed successfully. Please login again with your new password."
+      };
+
+    } catch (error) {
+      console.error("❌ Change password error:", error);
+      throw error;
+    }
+  },
 };

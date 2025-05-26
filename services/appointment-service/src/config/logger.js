@@ -19,7 +19,7 @@ const logger = winston.createLogger({
   ]
 });
 
-// If we're not in production, log to the console
+// If we're not in production, log to the console with colors
 if (config.env !== 'production') {
   logger.add(new winston.transports.Console({
     format: winston.format.combine(

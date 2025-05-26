@@ -1,4 +1,4 @@
-// server.js
+// auth-service/src/server.js
 require('dotenv').config({ path: './.env' });
 const express = require('express');
 const cookieParser = require('cookie-parser');
@@ -6,6 +6,7 @@ const morgan = require('morgan');
 const cors = require('cors');
 const connectDB = require('./config/db');
 const rateLimit = require('express-rate-limit');
+const logConsumer = require('./services/logConsumer');
 
 // Default environment variables if not set
 process.env.MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/AuthDoctor';
@@ -45,9 +46,18 @@ connectDB().catch(err => {
   process.exit(1);
 });
 
+// Start log consumer
+logConsumer.start().catch(err => {
+  console.error('Failed to start log consumer:', err);
+  // Don't exit - service can still function without log consumer
+});
+
 // Routes
 const authRoutes = require('./routes/authRoutes');
+const adminLogRoutes = require('./routes/adminLogRoutes');
+
 app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/logs', adminLogRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

@@ -14,12 +14,20 @@ module.exports = {
   },
   
   rabbitmq: {
-    url: process.env.RABBITMQ_URL || 'amqp://localhost'
+    url: process.env.RABBITMQ_URL || 'amqp://localhost',
+    queues: {
+      authTokens: 'auth-tokens',
+      appointmentCreated: 'appointment-created',
+      appointmentUpdated: 'appointment-updated',
+      appointmentCancelled: 'appointment-cancelled'
+    },
+    exchangeName: 'appointments'
   },
   
   jwt: {
-    secret: process.env.JWT_SECRET || 'your-secret-key',
-    expiresIn: process.env.JWT_EXPIRES_IN || '1d'
+    serviceSecret: process.env.JWT_SERVICE_SECRET || 'jhfduzeajhdsqygiaz',
+    algorithm: 'HS256',
+    expiresIn: '1h'
   },
   
   email: {
@@ -34,7 +42,15 @@ module.exports = {
   logs: {
     level: process.env.LOG_LEVEL || 'info'
   },
+  ai: {
+    serviceUrl: process.env.AI_SERVICE_URL || 'http://localhost:5001',
+    timeout: process.env.AI_TIMEOUT || 5000,
+    enabled: process.env.AI_ENABLED !== 'false'
+  },
+
   
   // Daily cron job for appointment reminders (default: 8:00 AM)
-  reminderCron: process.env.REMINDER_CRON || '0 8 * * *'
+  reminderCron: process.env.REMINDER_CRON || '0 9 * * *',
+  reminderHours: process.env.REMINDER_HOURS || 24,
+  maxAppointmentsPerDay: process.env.MAX_APPOINTMENTS_PER_DAY || 30
 };
