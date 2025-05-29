@@ -8,6 +8,8 @@ router.get('/filter', patientController.filterPatients);
 router.post('/', patientController.createPatient);
 router.get('/', patientController.getAllPatients);
 router.get('/:id', patientController.getPatientById);
+router.get('/stats/monthly-count', patientController.getCurrentMonthPatientCount);
+
 router.put('/:id', patientController.updatePatient);
 router.delete('/:id', patientController.deletePatient);
 

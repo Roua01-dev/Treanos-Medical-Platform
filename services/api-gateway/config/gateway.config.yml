@@ -18,9 +18,7 @@ apiEndpoints:
     path: /api/prescriptions/*
     methods: GET, POST, PUT, DELETE
 
-  dashboard:
-    path: /api/dashboard/*
-    methods: GET
+
 
 serviceEndpoints:
   patients:

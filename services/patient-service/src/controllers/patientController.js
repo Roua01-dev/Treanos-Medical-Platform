@@ -18,6 +18,21 @@ exports.createPatient = [
   }
 ];
 
+// patientController.js
+exports.getCurrentMonthPatientCount = async (req, res, next) => {
+  try {
+    const count = await patientService.getCurrentMonthPatientCount();
+    res.json({ 
+      success: true,
+      count,
+      month: new Date().toLocaleString('default', { month: 'long' }),
+      year: new Date().getFullYear()
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.getAllPatients = async (req, res, next) => {
   try {
     const patients = await patientService.getAllPatients();

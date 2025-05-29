@@ -87,6 +87,19 @@ async  syncAllPatients() {
     return await Patient.find(filterQuery).sort({ createdAt: -1 });
   }
 
+  // patientService.js
+async getCurrentMonthPatientCount() {
+  const now = new Date();
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  
+  return await Patient.countDocuments({
+    createdAt: {
+      $gte: startOfMonth,
+      $lte: now
+    }
+  });
+}
+
 // Recherche dans l'historique médical
 async searchMedicalHistory(patientId, query) {
   const { vitals, date } = query;
