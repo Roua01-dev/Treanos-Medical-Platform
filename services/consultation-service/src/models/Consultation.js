@@ -44,10 +44,7 @@ const ConsultationSchema = new mongoose.Schema({
     min: 5,
     max: 240
   },
-  isEmergency: {
-    type: Boolean,
-    default: false
-  },
+
   medicalHistoryId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'MedicalHistory'

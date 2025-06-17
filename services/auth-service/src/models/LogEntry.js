@@ -21,12 +21,10 @@ const logEntrySchema = new mongoose.Schema({
   },
   
   // Action performed (e.g., create, update, cancel, view)
-  action: {
+   action: {
     type: String,
-    required: true,
-    index: true
+    required: true
   },
-  
   // Type of resource (e.g., appointment, user, role)
   resourceType: {
     type: String,

@@ -65,11 +65,7 @@ module.exports = {
       next();
     });
     
-    // Add CSRF protection if needed (requires csurf package)
-    // const csrf = require('csurf');
-    // app.use(csrf({ cookie: true }));
-    
-    // Add security logging
+
     app.use((req, res, next) => {
       // Log unusual request methods
       const validMethods = ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'];

@@ -1,10 +1,14 @@
 const express = require('express');
 const dotenv = require('dotenv');
 const connectDB = require('./database/database');
+
 const prescriptionRoutes = require('./routes/prescriptionRoutes');
 const errorHandler = require('./middlewares/errorMiddleware');
 const { connectRabbitMQ } = require('./utils/rabbit');
+
 const initPrescriptionConsumers = require('./events/consumers/prescriptionConsumer');
+const startAuthConsumer = require('./events/consumers/authConsumer');
+
 const path = require('path');
 
 dotenv.config({ path: './config/.env' });
@@ -27,7 +31,7 @@ async function startServer() {
     console.log('Connecting to databases...');
     await connectDB();
     await connectRabbitMQ();
-    
+    await startAuthConsumer(); 
     console.log('Initializing consumers...');
    await initPrescriptionConsumers();
     

@@ -61,5 +61,7 @@ async function consumeEvents(queue, routingKey, callback) {
 module.exports = {
   connectRabbitMQ,
   publishEvent,
+    getChannel: () => channel,
+  getConnection: () => connection,
   consumeEvents
 };

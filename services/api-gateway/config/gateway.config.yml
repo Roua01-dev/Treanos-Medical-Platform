@@ -1,3 +1,4 @@
+# gateway.config.yml - VERSION CORRIGÉE
 http:
   port: 8080
 
@@ -6,28 +7,34 @@ admin:
   host: localhost
 
 apiEndpoints:
+  auth:
+    path: '/api/auth/*'
+    methods: ['POST', 'GET', 'PUT', 'DELETE']
+  users:
+    path: '/api/users/*'
+    methods: ['GET', 'POST', 'PUT', 'DELETE']
+  roles:
+    path: '/api/roles/*'
+    methods: ['GET', 'POST', 'PUT', 'DELETE']
   patients:
-    path: /api/patients/*
-    methods: GET, POST, PUT, DELETE
-
+    path: '/api/patients/*'
+    methods: ['GET', 'POST', 'PUT', 'DELETE']
   consultations:
-    path: /api/consultations/*
-    methods: GET, POST, PUT, DELETE
-
+    path: '/api/consultations/*'
+    methods: ['GET', 'POST', 'PUT', 'DELETE']
   prescriptions:
-    path: /api/prescriptions/*
-    methods: GET, POST, PUT, DELETE
-
-
+    path: '/api/prescriptions/*'
+    methods: ['GET', 'POST', 'PUT', 'DELETE']
 
 serviceEndpoints:
+  auth:
+    url: 'http://localhost:5000'
   patients:
-    url: http://localhost:8002
+    url: 'http://localhost:8002'
   consultations:
-    url: http://localhost:8003
+    url: 'http://localhost:8003'
   prescriptions:
-    url: http://localhost:8004
-
+    url: 'http://localhost:8004'
 
 policies:
   - basic-auth
@@ -37,18 +44,44 @@ policies:
   - log
   - oauth2
   - proxy
+  - jwt
   - rate-limit
   - rewrite
 
 pipelines:
   default:
     apiEndpoints:
+      - auth
+      - users
+      - roles
       - patients
       - consultations
       - prescriptions
     policies:
-      - cors: {}
+      - cors:
+          - action:
+              origin: '*'
+              methods: 'GET,HEAD,PUT,PATCH,POST,DELETE'
+              allowedHeaders: 'Content-Type,Authorization'
       - proxy:
+          - condition:
+              name: pathMatch
+              pattern: '/api/auth/*'
+            action:
+              serviceEndpoint: auth
+              changeOrigin: true
+          - condition:
+              name: pathMatch
+              pattern: '/api/users/*'
+            action:
+              serviceEndpoint: auth
+              changeOrigin: true
+          - condition:
+              name: pathMatch
+              pattern: '/api/roles/*'
+            action:
+              serviceEndpoint: auth
+              changeOrigin: true
           - condition:
               name: pathMatch
               pattern: '/api/patients/*'

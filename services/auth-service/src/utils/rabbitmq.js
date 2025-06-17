@@ -25,7 +25,10 @@ async function connectRabbitMQ() {
       'system-logs', 
       'appointment-created', 
       'appointment-updated', 
-      'appointment-cancelled'
+      'appointment-cancelled',
+      'patient-events' ,
+      'consultation-events',
+      'prescription-events',
     ];
     
     // Assert each queue

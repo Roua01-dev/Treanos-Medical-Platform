@@ -1,12 +1,7 @@
 // appointment-service/src/middlewares/permissionMiddleware.js
 const logger = require('../config/logger');
 
-/**
- * Permission middleware for appointment service
- * Ensures users have the correct permissions for each appointment operation
- */
 
-// Define required permissions for appointment operations
 const PERMISSIONS = {
   CREATE_APPOINTMENT: 'manage_patients',
   VIEW_APPOINTMENTS: 'manage_patients',

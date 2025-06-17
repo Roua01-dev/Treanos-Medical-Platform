@@ -37,7 +37,7 @@ const MedicationSchema = new mongoose.Schema({
         'Cream', 'Suppository', 'Suspension', 'Aerosol',
         'Powder', 'Patch', 'Drops', 'Other'
       ],
-      required: true
+      
     },
     composition: [{
       ingredient: String,

@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+ const mongoose = require('mongoose');
 const { Schema } = mongoose;
 
 const PrescriptionSchema = new Schema({
@@ -75,36 +75,7 @@ const PrescriptionSchema = new Schema({
     }
   }],
 
-  // 5. ADDITIONAL CLINICAL CONTEXT
-  clinicalContext: {
-    diagnosis: String,
-    icdCode: String,         // ICD-11 code
-    priority: {
-      type: String,
-      enum: ['Routine', 'Urgent', 'STAT']
-    }
-  },
-
-  // 6. PHARMACY INFO
-  pharmacy: {
-    dispensed: Boolean,
-    dispenseDate: Date,
-    dispensingPharmacy: {
-      type: Schema.Types.ObjectId,
-      ref: 'Pharmacy'
-    }
-  },
-
-  // 7. AUDIT TRAIL
-  history: [{
-    action: String,         // "Created", "Modified", "Dispensed"
-    performedBy:String,
-    timestamp: {
-      type: Date,
-      default: Date.now
-    },
-    notes: String
-  }]
+ 
 },
 {pdfPath: String}
 , {

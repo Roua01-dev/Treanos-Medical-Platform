@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:frontend/core/models/user.dart';
 
 class DashboardContent extends StatefulWidget {
-  const DashboardContent({super.key});
+  final User user;
 
+  const DashboardContent({super.key, required this.user});
   @override
   State<DashboardContent> createState() => _DashboardContentState();
 }
@@ -96,9 +98,9 @@ class _DashboardContentState extends State<DashboardContent> {
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Good Day Dr...',
-            style: TextStyle(
+          Text(
+            'Good Day ${widget.user.firstname}',
+            style: const TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.bold,
               color: Colors.black,
@@ -290,7 +292,7 @@ class _DashboardContentState extends State<DashboardContent> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        const Text(
           'Waiting Patients',
           style: TextStyle(
             fontSize: 20,
@@ -327,7 +329,7 @@ class _DashboardContentState extends State<DashboardContent> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
-              boxShadow: [
+              boxShadow: const [
                 BoxShadow(
                   color: Colors.black12,
                   blurRadius: 8,
@@ -335,9 +337,9 @@ class _DashboardContentState extends State<DashboardContent> {
                 ),
               ],
             ),
-            child: Column(
+            child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 SizedBox(height: 20), // Espace pour l'avatar
                 Text(
                   'Cameron Williamson',

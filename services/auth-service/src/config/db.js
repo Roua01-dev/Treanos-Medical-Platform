@@ -23,11 +23,12 @@ const initializeRolesAndAdmin = async () => {
     // Define all available permissions
     const allPermissions = [
       'create_user',
+       'update_user',
       'delete_user',
       'create_role',
       'manage_roles',
       'assign_role',
-      'manage_users',
+      'view_users',
       'view_logs',
       'manage_patients',
       // Add specific appointment permissions
@@ -93,8 +94,8 @@ const initializeRolesAndAdmin = async () => {
     }
 
     // Create default admin if not exists
-    const adminEmail = process.env.ADMIN_EMAIL || 'mejriaziz917@gmail.com';
-    const defaultPassword = process.env.DEFAULT_ADMIN_PASSWORD || 'admin123';
+    const adminEmail = process.env.ADMIN_EMAIL || 'rouainsimplo@gmail.com';
+    const defaultPassword = process.env.DEFAULT_ADMIN_PASSWORD || 'rouayouneb';
     console.log(defaultPassword);
     const adminExists = await User.findOne({ email: adminEmail });
     console.log(adminEmail);
@@ -106,8 +107,8 @@ const initializeRolesAndAdmin = async () => {
       //const hashedPassword = await bcrypt.hash(defaultPassword, 10);
      
       const adminUser = new User({
-        firstname: 'mejry',
-        lastname: 'azyz',
+        firstname: 'roua',
+        lastname: 'youneb',
         email: adminEmail,
         password: defaultPassword,
         role: adminRole._id,
@@ -119,11 +120,12 @@ const initializeRolesAndAdmin = async () => {
       await adminUser.save();
       
       // Log admin creation
-      await LogEntry.create({
-        eventType: 'REGISTER',
-        userId: adminUser._id,
-        message: 'Default admin account created during system initialization'
-      });
+  await LogEntry.create({
+  eventType: 'REGISTER',
+  action: 'CREATE_ADMIN',  // Add this required field
+  userId: adminUser._id,
+  message: 'Default admin account created during system initialization'
+});
       
       console.log(`✅ Default admin user created: ${adminEmail}`);
       console.log('⚠️ IMPORTANT: Change the default admin password immediately!');
