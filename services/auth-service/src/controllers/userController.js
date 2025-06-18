@@ -151,10 +151,56 @@ module.exports = {
       });
     }
   },
+/**
+ * Change user password (by admin)
+ */
+async changePassword(req, res) {
+  try {
+    const { id } = req.params;
+    
+    if (!req.user) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    
+    const result = await userService.changePassword(id, req.body, req);
+    res.status(200).json(result);
+  } catch (error) {
+    console.error("❌ Change password controller error:", error);
+    const statusCode = error.message === 'User not found' ? 404 : 400;
+    res.status(statusCode).json({ 
+      error: error.message || 'Failed to change password' 
+    });
+  }
+},
+
+/**
+ * Change own password
+ */
+async changeOwnPassword(req, res) {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    
+    const result = await userService.changeOwnPassword(req.body, req);
+    res.status(200).json(result);
+  } catch (error) {
+    console.error("❌ Change own password controller error:", error);
+    res.status(400).json({ 
+      error: error.message || 'Failed to change password' 
+    });
+  }
+},
+
+
+
 
   /**
    * Search users
    */
+
+
+
   async searchUsers(req, res) {
     try {
       const { q } = req.query;

@@ -11,7 +11,11 @@ const roleSchema = new mongoose.Schema({
     type: [String],
     required: [true, 'Permissions are required'],
     // Remove the enum restriction so you can add any permission string
-  }
+  },
+   assignedUsers: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  }]
 }, { timestamps: true });
 
 module.exports = mongoose.model('Role', roleSchema);

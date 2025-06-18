@@ -43,16 +43,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       if (success) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content:
-                Text('Instructions de réinitialisation envoyées par email'),
+            content: Text('Reset instructions sent by email'),
             backgroundColor: Color(0xFF05A44F),
           ),
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(authProvider.errorMessage ??
-                'Erreur lors de l\'envoi de l\'email'),
+            content: Text(authProvider.errorMessage ?? 'Failed to send email'),
             backgroundColor: Colors.red,
           ),
         );
@@ -75,7 +73,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
-          'Mot de passe oublié',
+          'Forgot Password',
           style: TextStyle(
             color: Color(0xFF1A1A1A),
             fontSize: 18,
@@ -114,7 +112,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Icône
           Container(
             width: 80,
             height: 80,
@@ -129,10 +126,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
           ),
           const SizedBox(height: 24),
-
-          // Titre
           const Text(
-            'Réinitialiser le mot de passe',
+            'Reset your password',
             style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.bold,
@@ -141,10 +136,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
-
-          // Description
           const Text(
-            'Entrez votre adresse email et nous vous enverrons un lien pour réinitialiser votre mot de passe.',
+            'Enter your email address and we\'ll send you a link to reset your password.',
             style: TextStyle(
               fontSize: 14,
               color: Color(0xFF6B7280),
@@ -153,11 +146,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 32),
-
-          // Email Field
           CustomTextField(
             controller: _emailController,
-            hintText: 'Adresse email',
+            hintText: 'Email address',
             keyboardType: TextInputType.emailAddress,
             enabled: !_isLoading,
             prefixIcon: const Padding(
@@ -166,32 +157,28 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
             validator: (value) {
               if (value == null || value.isEmpty) {
-                return 'Veuillez entrer votre email';
+                return 'Please enter your email';
               }
               if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
                   .hasMatch(value)) {
-                return 'Veuillez entrer un email valide';
+                return 'Please enter a valid email';
               }
               return null;
             },
           ),
           const SizedBox(height: 32),
-
-          // Bouton d'envoi
           SizedBox(
             width: double.infinity,
             child: PrimaryButton(
-              text: _isLoading ? 'Envoi en cours...' : 'Envoyer le lien',
+              text: _isLoading ? 'Sending...' : 'Send Reset Link',
               onPressed: _isLoading ? null : _sendResetEmail,
             ),
           ),
           const SizedBox(height: 16),
-
-          // Retour à la connexion
           TextButton(
             onPressed: _isLoading ? null : () => Navigator.pop(context),
             child: const Text(
-              'Retour à la connexion',
+              'Back to login',
               style: TextStyle(
                 fontSize: 14,
                 color: Color(0xFF6B7280),
@@ -207,7 +194,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Icône de succès
         Container(
           width: 80,
           height: 80,
@@ -222,10 +208,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ),
         ),
         const SizedBox(height: 24),
-
-        // Titre
         const Text(
-          'Email envoyé!',
+          'Email Sent!',
           style: TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.bold,
@@ -234,10 +218,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 16),
-
-        // Message de succès
         Text(
-          'Nous avons envoyé un lien de réinitialisation à ${_emailController.text}',
+          'We have sent a password reset link to ${_emailController.text}',
           style: const TextStyle(
             fontSize: 14,
             color: Color(0xFF6B7280),
@@ -246,9 +228,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 8),
-
         const Text(
-          'Vérifiez votre boîte de réception et suivez les instructions.',
+          'Check your inbox and follow the instructions.',
           style: TextStyle(
             fontSize: 14,
             color: Color(0xFF6B7280),
@@ -257,14 +238,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 32),
-
-        // Boutons
         Column(
           children: [
             SizedBox(
               width: double.infinity,
               child: PrimaryButton(
-                text: 'Retour à la connexion',
+                text: 'Back to login',
                 onPressed: () => Navigator.pop(context),
               ),
             ),
@@ -276,7 +255,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 });
               },
               child: const Text(
-                'Renvoyer l\'email',
+                'Resend Email',
                 style: TextStyle(
                   fontSize: 14,
                   color: Color(0xFF05A44F),

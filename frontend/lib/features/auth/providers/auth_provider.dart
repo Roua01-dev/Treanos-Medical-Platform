@@ -182,12 +182,13 @@ class AuthProvider with ChangeNotifier {
       // Extraire et configurer les permissions depuis le token JWT
       if (_accessToken != null) {
         final decodedToken = JwtDecoder.decode(_accessToken!);
-        final permissions = List<String>.from(decodedToken['permissions'] ?? []);
+        final permissions =
+            List<String>.from(decodedToken['permissions'] ?? []);
         final role = decodedToken['role'] ?? '';
-        
+
         _userPermissions = permissions;
         _permissionService.setUserPermissions(permissions, role);
-        
+
         debugPrint('Login successful. Permissions set: $permissions');
         debugPrint('User role: $role');
       }
@@ -204,10 +205,10 @@ class AuthProvider with ChangeNotifier {
 
       _setStatus(AuthStatus.authenticated);
       debugPrint('Login successful for user: ${_user?.email}');
-      
+
       // Nettoyer les données temporaires
       _clearTempData();
-      
+
       notifyListeners();
     } catch (e) {
       debugPrint('Error handling successful login: $e');
@@ -215,47 +216,54 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  void updateUser(User updatedUser) {
+    if (updatedUser.id == user?.id) {
+      _user = updatedUser;
+      notifyListeners();
+    }
+  }
+
   // Vérifier si l'utilisateur est connecté au démarrage de l'app
   Future<void> checkAuthStatus() async {
     try {
       final token = await _storageService.getToken();
-      
+
       if (token != null && !JwtDecoder.isExpired(token)) {
         // Token valide, récupérer les données utilisateur
         final userDataString = await _storageService.getUserData();
         final refreshToken = await _storageService.getRefreshToken();
-        
+
         if (userDataString != null) {
           final userData = jsonDecode(userDataString);
           _user = User.fromJson(userData);
           _accessToken = token;
           _refreshToken = refreshToken;
-          
+
           // Restaurer les permissions depuis le token
           final decodedToken = JwtDecoder.decode(token);
-          final permissions = List<String>.from(decodedToken['permissions'] ?? []);
+          final permissions =
+              List<String>.from(decodedToken['permissions'] ?? []);
           final role = decodedToken['role'] ?? '';
-          
+
           _userPermissions = permissions;
           _permissionService.setUserPermissions(permissions, role);
-          
+
           // Configurer les tokens dans l'ApiService
           if (_refreshToken != null) {
             _apiService.setTokens(_accessToken!, _refreshToken!);
           }
-          
+
           _setStatus(AuthStatus.authenticated);
           debugPrint('User authenticated from stored token');
           debugPrint('Permissions restored: $permissions');
           return;
         }
       }
-      
+
       // Token invalide ou expiré
       await _clearAuthData();
       _setStatus(AuthStatus.unauthenticated);
       debugPrint('No valid authentication found');
-      
     } catch (e) {
       debugPrint('Error checking auth status: $e');
       await _clearAuthData();
@@ -291,16 +299,16 @@ class AuthProvider with ChangeNotifier {
     _refreshToken = null;
     _serviceToken = null;
     _userPermissions.clear();
-    
+
     // Nettoyer le stockage
     await _storageService.clearAll();
-    
+
     // Nettoyer les permissions
     _permissionService.clearPermissions();
-    
+
     // Nettoyer l'API service
     _apiService.clearTokens();
-    
+
     _clearTempData();
   }
 }

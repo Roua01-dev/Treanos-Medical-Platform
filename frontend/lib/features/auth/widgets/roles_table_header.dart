@@ -1,3 +1,4 @@
+// lib/features/auth/widgets/roles_table_header.dart - Version spacieuse et élégante
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/colors.dart';
 
@@ -7,16 +8,23 @@ class RolesTableHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.secondary,
-        borderRadius: BorderRadius.circular(8),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFF4C9FD7), Color(0xFF5BA8DD)],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+        ),
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(16),
+          topRight: Radius.circular(16),
+        ),
       ),
       child: const Row(
         children: [
           // ROLE NAME
           Expanded(
-            flex: 2,
+            flex: 3,
             child: Text(
               'ROLE NAME',
               style: _headerStyle,
@@ -32,22 +40,30 @@ class RolesTableHeader extends StatelessWidget {
           ),
           // ASSIGNED USERS
           Expanded(
-            flex: 2,
+            flex: 4,
             child: Text(
               'ASSIGNED USERS',
               style: _headerStyle,
             ),
           ),
           // ACTIONS
-          SizedBox(width: 80),
+          SizedBox(
+            width: 100,
+            child: Text(
+              'ACTIONS',
+              style: _headerStyle,
+              textAlign: TextAlign.center,
+            ),
+          ),
         ],
       ),
     );
   }
 
   static const _headerStyle = TextStyle(
-    fontSize: 12,
-    fontWeight: FontWeight.w600,
-    color: AppColors.textWhite,
+    fontSize: 13,
+    fontWeight: FontWeight.w700,
+    color: Colors.white,
+    letterSpacing: 0.8,
   );
 }

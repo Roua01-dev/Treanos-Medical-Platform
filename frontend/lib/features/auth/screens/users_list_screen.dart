@@ -1,8 +1,9 @@
-// lib/features/auth/screens/users_list_screen.dart - Version corrigée
+// lib/features/auth/screens/users_list_screen.dart - Version mise à jour avec support multi-rôles
 import 'package:flutter/material.dart';
 import 'package:frontend/core/models/user.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
 import 'package:frontend/features/auth/providers/user_provider.dart';
+import 'package:frontend/features/auth/providers/role_provider.dart';
 import 'package:frontend/features/auth/widgets/UsersTableHeader.dart';
 import 'package:frontend/features/auth/widgets/user_row.dart';
 import 'package:frontend/features/auth/widgets/edit_user_dialog.dart';
@@ -26,6 +27,8 @@ class _UsersListScreenState extends State<UsersListScreen> {
       if (authProvider.permissionService.canViewUsers) {
         Provider.of<UserProvider>(context, listen: false).loadUsers();
         Provider.of<UserProvider>(context, listen: false).loadRoles();
+        // ✅ Charger aussi les rôles dans RoleProvider pour avoir les détails complets
+        Provider.of<RoleProvider>(context, listen: false).loadRoles();
       }
     });
   }
@@ -175,8 +178,12 @@ class _UsersListScreenState extends State<UsersListScreen> {
                           'id': user.id,
                           'name': user.fullName,
                           'role': user.role,
+                          'additionalRoles': user.allRoleNames
+                              .where((name) => name != user.role)
+                              .toList(), // ✅ Rôles additionnels
                           'status': user.active ? 'Active' : 'Blocked',
                           'email': user.email,
+                          'specialite': user.specialite,
                         },
                         showEditButton: permissionService.canUpdateUser,
                         showDeleteButton: permissionService.canDeleteUser,
@@ -197,6 +204,7 @@ class _UsersListScreenState extends State<UsersListScreen> {
     );
   }
 
+  // ✅ UPDATED: Edit user with multi-role support
   void _editUser(User user, UserProvider userProvider) {
     showDialog(
       context: context,
@@ -207,12 +215,17 @@ class _UsersListScreenState extends State<UsersListScreen> {
           'lastname': user.lastname,
           'email': user.email,
           'role': user.role,
+          'allRoleNames':
+              user.allRoleNames, // ✅ Tous les rôles pour l'initialisation
+          'additionalRoleIds':
+              user.additionalRoleIds, // ✅ IDs des rôles additionnels
           'specialite': user.specialite,
           'status': user.active ? 'Active' : 'Blocked',
         },
         onSave: (updatedUserData) async {
-          // ✅ Correction 1: Stocker le context avant les opérations async
           final scaffoldMessenger = ScaffoldMessenger.of(context);
+
+          debugPrint('🔄 Updating user with data: $updatedUserData');
 
           final success = await userProvider.updateUser(
             userId: user.id,
@@ -221,11 +234,11 @@ class _UsersListScreenState extends State<UsersListScreen> {
             lastname: updatedUserData['lastname'],
             specialite: updatedUserData['specialite'],
             roleId: updatedUserData['roleId'],
-            // ✅ Correction 2: Ajouter le status dans la mise à jour
+            additionalRoleIds: updatedUserData['additionalRoleIds']
+                as List<String>?, // ✅ Rôles additionnels
             active: updatedUserData['status'] == 'Active',
           );
 
-          // ✅ Correction 3: Utiliser le scaffoldMessenger stocké
           scaffoldMessenger.showSnackBar(
             SnackBar(
               content: Text(success

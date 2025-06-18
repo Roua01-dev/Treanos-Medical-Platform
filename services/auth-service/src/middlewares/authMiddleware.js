@@ -1,4 +1,4 @@
-// middlewares/authMiddleware.js - BEST PRACTICE VERSION
+// middlewares/authMiddleware.js - Version simplifiée
 const jwtUtil = require('../utils/jwt');
 const User = require('../models/User');
 const Role = require('../models/Role');
@@ -6,18 +6,15 @@ const logger = require('../utils/logger');
 
 module.exports = {
   /**
-   * Authenticate user with JWT - BEST PRACTICE
-   * Accepte UNIQUEMENT le header Authorization Bearer
+   * Authenticate user with JWT - Version simplifiée
    */
   authenticate: async (req, res, next) => {
     try {
       console.log('🔐 Authentication middleware triggered');
-      console.log('Authorization header:', req.headers.authorization);
       
-      // ✅ UNIQUEMENT Authorization header - BEST PRACTICE pour APIs
       const authHeader = req.headers.authorization;
       
-      if (!authHeader) {
+      if (!authHeader || !authHeader.startsWith('Bearer ')) {
         console.log('❌ No Authorization header provided');
         return res.status(401).json({ 
           error: 'Authentication required',
@@ -25,15 +22,7 @@ module.exports = {
         });
       }
       
-      if (!authHeader.startsWith('Bearer ')) {
-        console.log('❌ Invalid Authorization header format');
-        return res.status(401).json({ 
-          error: 'Invalid authentication format',
-          message: 'Authorization header must start with "Bearer "'
-        });
-      }
-      
-      const token = authHeader.substring(7); // Remove 'Bearer ' (7 characters)
+      const token = authHeader.substring(7);
       
       if (!token) {
         console.log('❌ No token provided after Bearer');
@@ -45,17 +34,16 @@ module.exports = {
       
       console.log('✅ Token found in Authorization header');
       
-      // Verify token
-      console.log('🔍 Verifying JWT token...');
       const decoded = jwtUtil.verifyAccessToken(token);
       console.log('✅ Token decoded successfully:', { 
         id: decoded.id, 
-        email: decoded.email, 
-        role: decoded.role 
+        email: decoded.email 
       });
       
-      // Get user from database with populated role
-      const user = await User.findById(decoded.id).populate('role');
+      // ✅ Récupérer l'utilisateur avec TOUS ses rôles
+      const user = await User.findById(decoded.id)
+        .populate('role', 'name permissions')
+        .populate('additionalRoles', 'name permissions');
       
       if (!user) {
         console.log('❌ User not found in database');
@@ -74,16 +62,22 @@ module.exports = {
       }
       
       if (!user.role) {
-        console.log('❌ User has no role assigned');
+        console.log('❌ User has no primary role assigned');
         return res.status(401).json({ 
           error: 'Account configuration error',
-          message: 'User has no role assigned'
+          message: 'User has no primary role assigned'
         });
       }
       
       console.log('✅ User authenticated successfully:', user.email);
-      console.log('🎭 User role:', user.role.name);
-      console.log('🔑 User permissions:', user.role.permissions);
+      console.log('🎭 User primary role:', user.role?.name);
+      console.log('🎭 User additional roles:', user.additionalRoles?.map(r => r.name));
+      
+      // ✅ Calculer toutes les permissions depuis tous les rôles
+      const allPermissions = user.getAllPermissions();
+      const allRoleNames = user.getAllRoleNames();
+      
+      console.log('🔑 User permissions:', allPermissions);
       
       // Set user data in request object
       req.user = {
@@ -91,8 +85,9 @@ module.exports = {
         email: user.email,
         firstname: user.firstname,
         lastname: user.lastname,
-        role: user.role.name,
-        permissions: user.role.permissions || [],
+        primaryRole: user.role?.name || null,
+        allRoles: allRoleNames,
+        permissions: allPermissions,
         active: user.active,
         emailVerified: user.emailVerified
       };
@@ -103,7 +98,6 @@ module.exports = {
     } catch (error) {
       console.log('❌ Authentication error:', error.message);
       
-      // Handle specific JWT errors
       if (error.name === 'TokenExpiredError') {
         console.log('🔄 Token has expired');
         return res.status(401).json({ 
@@ -121,15 +115,6 @@ module.exports = {
         });
       }
       
-      if (error.name === 'NotBeforeError') {
-        console.log('⏰ Token not active yet');
-        return res.status(401).json({ 
-          error: 'Invalid token',
-          message: 'Token is not active yet'
-        });
-      }
-      
-      // Database or other errors
       console.error('💥 Unexpected authentication error:', error);
       return res.status(401).json({ 
         error: 'Authentication failed',
@@ -139,7 +124,7 @@ module.exports = {
   },
   
   /**
-   * Check if user has required permission - BEST PRACTICE
+   * Check if user has required permission
    */
   authorize: (requiredPermission) => {
     return (req, res, next) => {
@@ -156,16 +141,17 @@ module.exports = {
         }
         
         console.log('👤 Authorizing user:', req.user.email);
-        console.log('🎭 User role:', req.user.role);
+        console.log('🎭 User primary role:', req.user.primaryRole);
+        console.log('🎭 User all roles:', req.user.allRoles);
         console.log('🔑 User permissions:', req.user.permissions);
         
-        // Admin role has all permissions - BEST PRACTICE
-        if (req.user.role === 'Admin') {
+        // ✅ Admin role has all permissions
+        if (req.user.allRoles && req.user.allRoles.includes('Admin')) {
           console.log('✅ Admin access granted (bypass permission check)');
           return next();
         }
         
-        // Check if user has the required permission
+        // ✅ Check if user has the required permission from ANY role
         if (!req.user.permissions || !Array.isArray(req.user.permissions)) {
           console.log('❌ User has no permissions array');
           return res.status(403).json({ 
@@ -179,50 +165,15 @@ module.exports = {
           console.log('Required permission:', requiredPermission);
           console.log('User permissions:', req.user.permissions);
           
-          // Log authorization failure for audit
-          if (logger && logger.auth) {
-            try {
-              logger.auth(
-                'AUTHORIZATION_FAILED',
-                req.user.id,
-                `Access denied for permission: ${requiredPermission}`,
-                req,
-                { 
-                  requiredPermission,
-                  userPermissions: req.user.permissions,
-                  userRole: req.user.role
-                }
-              );
-            } catch (logError) {
-              console.error('Failed to log authorization failure:', logError);
-            }
-          }
-          
           return res.status(403).json({ 
             error: 'Insufficient permissions',
             message: `This action requires the '${requiredPermission}' permission`,
             required: requiredPermission,
-            userRole: req.user.role
+            userRoles: req.user.allRoles
           });
         }
         
         console.log('✅ Permission granted:', requiredPermission);
-        
-        // Log successful authorization
-        if (logger && logger.auth) {
-          try {
-            logger.auth(
-              'AUTHORIZATION_SUCCESS',
-              req.user.id,
-              `Access granted for permission: ${requiredPermission}`,
-              req,
-              { permission: requiredPermission }
-            );
-          } catch (logError) {
-            console.error('Failed to log authorization success:', logError);
-          }
-        }
-        
         next();
         
       } catch (error) {
@@ -236,7 +187,7 @@ module.exports = {
   },
   
   /**
-   * Check if user has ANY of the required permissions - BEST PRACTICE
+   * Check if user has ANY of the required permissions
    */
   authorizeAny: (requiredPermissions) => {
     return (req, res, next) => {
@@ -259,13 +210,13 @@ module.exports = {
           });
         }
         
-        // Admin role has all permissions
-        if (req.user.role === 'Admin') {
+        // ✅ Admin role has all permissions
+        if (req.user.allRoles && req.user.allRoles.includes('Admin')) {
           console.log('✅ Admin access granted (bypass permission check)');
           return next();
         }
         
-        // Check if user has any of the required permissions
+        // ✅ Check if user has any of the required permissions from ANY role
         const hasPermission = requiredPermissions.some(permission => 
           req.user.permissions && req.user.permissions.includes(permission)
         );
@@ -275,26 +226,11 @@ module.exports = {
           console.log('Required (any of):', requiredPermissions);
           console.log('User permissions:', req.user.permissions);
           
-          // Log authorization failure
-          if (logger && logger.auth) {
-            try {
-              logger.auth(
-                'AUTHORIZATION_FAILED',
-                req.user.id,
-                `Access denied - requires any of: ${requiredPermissions.join(', ')}`,
-                req,
-                { requiredPermissions, userPermissions: req.user.permissions }
-              );
-            } catch (logError) {
-              console.error('Failed to log authorization failure:', logError);
-            }
-          }
-          
           return res.status(403).json({ 
             error: 'Insufficient permissions',
             message: `This action requires any of these permissions: ${requiredPermissions.join(', ')}`,
             required: requiredPermissions,
-            userRole: req.user.role
+            userRoles: req.user.allRoles
           });
         }
         
@@ -316,7 +252,7 @@ module.exports = {
   },
   
   /**
-   * Check if user has specific role - BEST PRACTICE
+   * Check if user has specific role
    */
   checkRole: (requiredRole) => {
     return (req, res, next) => {
@@ -331,37 +267,23 @@ module.exports = {
           });
         }
         
-        console.log('User role:', req.user.role);
+        console.log('User roles:', req.user.allRoles);
         
-        // Admin role can access everything
-        if (req.user.role === 'Admin') {
+        // ✅ Admin role can access everything
+        if (req.user.allRoles && req.user.allRoles.includes('Admin')) {
           console.log('✅ Admin access granted (bypass role check)');
           return next();
         }
         
-        if (req.user.role !== requiredRole) {
+        // ✅ Check if user has the required role
+        if (!req.user.allRoles || !req.user.allRoles.includes(requiredRole)) {
           console.log('❌ Role check failed');
-          
-          // Log role authorization failure
-          if (logger && logger.auth) {
-            try {
-              logger.auth(
-                'ROLE_AUTHORIZATION_FAILED',
-                req.user.id,
-                `Role access denied - requires: ${requiredRole}, user has: ${req.user.role}`,
-                req,
-                { requiredRole, userRole: req.user.role }
-              );
-            } catch (logError) {
-              console.error('Failed to log role authorization failure:', logError);
-            }
-          }
           
           return res.status(403).json({ 
             error: 'Role access denied',
             message: `This action requires '${requiredRole}' role`,
             required: requiredRole,
-            userRole: req.user.role
+            userRoles: req.user.allRoles
           });
         }
         
@@ -378,9 +300,7 @@ module.exports = {
     };
   },
   
-  /**
-   * Authenticate service with service token - BEST PRACTICE
-   */
+  // Autres méthodes restent identiques...
   authenticateService: (req, res, next) => {
     try {
       console.log('🔧 Service authentication middleware triggered');
@@ -395,7 +315,7 @@ module.exports = {
         });
       }
       
-      const token = authHeader.substring(8); // Remove 'Service ' (8 characters)
+      const token = authHeader.substring(8);
       
       if (!token) {
         return res.status(401).json({ 
@@ -404,10 +324,8 @@ module.exports = {
         });
       }
       
-      // Verify service token
       const decoded = jwtUtil.verifyServiceToken(token);
       
-      // Set service data in request
       req.service = {
         id: decoded.serviceId || decoded.id,
         name: decoded.service || decoded.serviceName,
@@ -436,7 +354,7 @@ module.exports = {
   },
   
   /**
-   * Optional authentication - user can be anonymous - BEST PRACTICE
+   * Optional authentication - user can be anonymous
    */
   optionalAuth: async (req, res, next) => {
     try {
@@ -448,17 +366,22 @@ module.exports = {
         return next();
       }
       
-      // If token is provided, validate it
       const token = authHeader.substring(7);
       const decoded = jwtUtil.verifyAccessToken(token);
-      const user = await User.findById(decoded.id).populate('role');
+      const user = await User.findById(decoded.id)
+        .populate('role', 'name permissions')
+        .populate('additionalRoles', 'name permissions');
       
       if (user && user.active && user.role) {
+        const allPermissions = user.getAllPermissions();
+        const allRoleNames = user.getAllRoleNames();
+        
         req.user = {
           id: user._id,
           email: user.email,
-          role: user.role.name,
-          permissions: user.role.permissions || []
+          primaryRole: user.role?.name || null,
+          allRoles: allRoleNames,
+          permissions: allPermissions
         };
         console.log('✅ Optional auth - user authenticated:', user.email);
       } else {

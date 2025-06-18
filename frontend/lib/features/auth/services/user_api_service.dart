@@ -73,7 +73,7 @@ class UserApiService {
   Future<ApiResponse<User>> createUser(CreateUserRequest request) async {
     try {
       final response = await _apiService.post(
-        '/api/users',
+        '/api/users/',
         request.toJson(),
         requireAuth: true,
       );
@@ -106,11 +106,17 @@ class UserApiService {
   Future<ApiResponse<User>> updateUser(
       String userId, UpdateUserRequest request) async {
     try {
+      print(
+          '🔄 Updating user $userId with data: ${request.toJson()}'); // Debug log
+
       final response = await _apiService.put(
         '/api/users/$userId',
         request.toJson(),
         requireAuth: true,
       );
+
+      print('📝 Update response status: ${response.statusCode}'); // Debug log
+      print('📝 Update response body: ${response.body}'); // Debug log
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -220,6 +226,81 @@ class UserApiService {
       }
     } catch (e) {
       return ApiResponse<List<Role>>(
+        success: false,
+        error: 'Network error: $e',
+      );
+    }
+  }
+
+// Change user password (by admin)
+  Future<ApiResponse<void>> changeUserPassword({
+    required String userId,
+    required String currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    try {
+      final response = await _apiService.put(
+        '/api/users/$userId/password',
+        {
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+          'confirmPassword': confirmPassword,
+        },
+        requireAuth: true,
+      );
+
+      if (response.statusCode == 200) {
+        return ApiResponse<void>(
+          success: true,
+          message: 'Password changed successfully',
+        );
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse<void>(
+          success: false,
+          error: error['error'] ?? 'Failed to change password',
+        );
+      }
+    } catch (e) {
+      return ApiResponse<void>(
+        success: false,
+        error: 'Network error: $e',
+      );
+    }
+  }
+
+// Change own password
+  Future<ApiResponse<void>> changeOwnPassword({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    try {
+      final response = await _apiService.put(
+        '/api/users/me/password/',
+        {
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+          'confirmPassword': confirmPassword,
+        },
+        requireAuth: true,
+      );
+
+      if (response.statusCode == 200) {
+        return ApiResponse<void>(
+          success: true,
+          message: 'Password changed successfully',
+        );
+      } else {
+        final error = jsonDecode(response.body);
+        return ApiResponse<void>(
+          success: false,
+          error: error['error'] ?? 'Failed to change password',
+        );
+      }
+    } catch (e) {
+      return ApiResponse<void>(
         success: false,
         error: 'Network error: $e',
       );

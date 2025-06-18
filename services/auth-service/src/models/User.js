@@ -1,4 +1,4 @@
-// models/User.js
+// models/User.js - Version simple avec rôles multiples
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const validator = require('validator');
@@ -29,16 +29,23 @@ const userSchema = new mongoose.Schema({
   },
   specialite: { 
     type: String,
-    required: function() {
-      // This is a path to populate, so we need to check differently
-      return this.role && this.role.name === 'Doctor';
-    }
+    required: false
   },
+  // ✅ Garder l'ancien système pour compatibilité
   role: { 
     type: mongoose.Schema.Types.ObjectId, 
     ref: 'Role', 
     required: true 
   },
+  passwordChangedAt: {
+  type: Date,
+  default: Date.now
+},
+  // ✅ Ajouter les rôles multiples (optionnel)
+  additionalRoles: [{
+    type: mongoose.Schema.Types.ObjectId, 
+    ref: 'Role'
+  }],
   twoFactorCode: String,
   twoFactorExpires: Date,
   resetPasswordToken: String,
@@ -54,13 +61,66 @@ userSchema.pre('save', async function(next) {
   if (!this.isModified('password')) return next();
   
   try {
-   
     this.password = await bcrypt.hash(this.password, 10);
     next();
   } catch (error) {
     next(error);
   }
 });
+
+// ✅ Méthode pour obtenir toutes les permissions de l'utilisateur
+userSchema.methods.getAllPermissions = function() {
+  if (!this.populated('role') && !this.populated('additionalRoles')) {
+    return [];
+  }
+  
+  const allPermissions = new Set();
+  
+  // Permissions du rôle principal
+  if (this.role && this.role.permissions) {
+    this.role.permissions.forEach(permission => {
+      allPermissions.add(permission);
+    });
+  }
+  
+  // Permissions des rôles additionnels
+  if (this.additionalRoles && Array.isArray(this.additionalRoles)) {
+    this.additionalRoles.forEach(role => {
+      if (role.permissions && Array.isArray(role.permissions)) {
+        role.permissions.forEach(permission => {
+          allPermissions.add(permission);
+        });
+      }
+    });
+  }
+  
+  return Array.from(allPermissions);
+};
+
+// ✅ Méthode pour vérifier si l'utilisateur a une permission
+userSchema.methods.hasPermission = function(permission) {
+  const allPermissions = this.getAllPermissions();
+  return allPermissions.includes(permission);
+};
+
+// ✅ Méthode pour obtenir les noms des rôles
+userSchema.methods.getAllRoleNames = function() {
+  const roleNames = [];
+  
+  if (this.role && this.role.name) {
+    roleNames.push(this.role.name);
+  }
+  
+  if (this.additionalRoles && Array.isArray(this.additionalRoles)) {
+    this.additionalRoles.forEach(role => {
+      if (role.name) {
+        roleNames.push(role.name);
+      }
+    });
+  }
+  
+  return roleNames;
+};
 
 // Add method to check password
 userSchema.methods.comparePassword = async function(candidatePassword) {

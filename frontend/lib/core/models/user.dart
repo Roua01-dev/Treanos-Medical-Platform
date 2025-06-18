@@ -1,17 +1,24 @@
 // lib/core/models/user.dart
+import 'package:frontend/features/auth/models/role.dart' as RoleModel;
+
 class User {
   final String id;
   final String email;
   final String firstname;
   final String lastname;
   final String? phone;
-  final String role;
+  final String role; // Rôle principal (nom)
+  final List<RoleModel.Role> additionalRoles; // ✅ Rôles additionnels
+  final List<String>
+      additionalRoleIds; // ✅ IDs des rôles additionnels (pour l'auth)
+  final List<String> allRoleNames; // ✅ Tous les noms de rôles
+  final List<String> allPermissions; // ✅ Toutes les permissions
   final bool active;
   final bool emailVerified;
   final bool twoFactorEnabled;
   final DateTime? lastLogin;
-  final String? specialite; // Pour les docteurs
-  final List<String> permissions; // Added permissions field
+  final DateTime? passwordChangedAt; // ✅ NOUVEAU CHAMP
+  final String? specialite;
 
   User({
     required this.id,
@@ -20,24 +27,83 @@ class User {
     required this.lastname,
     this.phone,
     required this.role,
+    this.additionalRoles = const [],
+    this.additionalRoleIds = const [],
+    this.allRoleNames = const [],
+    this.allPermissions = const [],
     this.active = true,
     this.emailVerified = false,
     this.twoFactorEnabled = false,
     this.lastLogin,
+    this.passwordChangedAt, // ✅ NOUVEAU CHAMP
     this.specialite,
-    this.permissions = const [], // Default empty list
   });
 
   String get fullName => '$firstname $lastname';
 
-  factory User.fromJson(Map<String, dynamic> json) {
-    List<String> userPermissions = [];
+  // ✅ Méthode pour vérifier si l'utilisateur a une permission
+  bool hasPermission(String permission) {
+    return allPermissions.contains(permission);
+  }
 
-    // Extract permissions from role object or token
-    if (json['role'] is Map && json['role']['permissions'] != null) {
-      userPermissions = List<String>.from(json['role']['permissions']);
-    } else if (json['permissions'] != null) {
-      userPermissions = List<String>.from(json['permissions']);
+  // ✅ Méthode pour vérifier si l'utilisateur a un rôle
+  bool hasRole(String roleName) {
+    return allRoleNames.contains(roleName);
+  }
+
+  factory User.fromJson(Map<String, dynamic> json) {
+    // ✅ Extraire le rôle principal
+    String primaryRole = '';
+    if (json['role'] is Map && json['role']['name'] != null) {
+      primaryRole = json['role']['name'];
+    } else if (json['role'] is String) {
+      primaryRole = json['role'];
+    }
+
+    // ✅ Extraire les IDs des rôles additionnels (pour l'auth response)
+    List<String> additionalRoleIds = [];
+    if (json['additionalRoles'] is List) {
+      final additionalRolesData = json['additionalRoles'] as List;
+      if (additionalRolesData.isNotEmpty &&
+          additionalRolesData.first is String) {
+        additionalRoleIds = List<String>.from(additionalRolesData);
+      }
+    }
+
+    // ✅ Extraire les rôles additionnels complets (pour l'API users-with-roles)
+    List<RoleModel.Role> additionalRoles = [];
+    if (json['additionalRoles'] is List) {
+      final additionalRolesData = json['additionalRoles'] as List;
+      if (additionalRolesData.isNotEmpty && additionalRolesData.first is Map) {
+        additionalRoles = additionalRolesData
+            .map((roleJson) => RoleModel.Role.fromJson(roleJson))
+            .toList();
+      }
+    }
+
+    // ✅ Extraire tous les noms de rôles depuis allRoleNames
+    List<String> allRoleNames = [];
+    if (json['allRoleNames'] is List) {
+      allRoleNames = List<String>.from(json['allRoleNames']);
+    } else {
+      allRoleNames = [primaryRole];
+      allRoleNames.addAll(additionalRoles.map((r) => r.name));
+      allRoleNames =
+          allRoleNames.where((name) => name.isNotEmpty).toSet().toList();
+    }
+
+    // ✅ Extraire toutes les permissions depuis allPermissions
+    List<String> allPermissions = [];
+    if (json['allPermissions'] is List) {
+      allPermissions = List<String>.from(json['allPermissions']);
+    } else {
+      if (json['role'] is Map && json['role']['permissions'] != null) {
+        allPermissions = List<String>.from(json['role']['permissions']);
+      }
+      for (var role in additionalRoles) {
+        allPermissions.addAll(role.permissions);
+      }
+      allPermissions = allPermissions.toSet().toList();
     }
 
     return User(
@@ -46,15 +112,20 @@ class User {
       firstname: json['firstname'] ?? '',
       lastname: json['lastname'] ?? '',
       phone: json['phone'],
-      role:
-          json['role'] is Map ? json['role']['name'] ?? '' : json['role'] ?? '',
+      role: primaryRole,
+      additionalRoles: additionalRoles,
+      additionalRoleIds: additionalRoleIds,
+      allRoleNames: allRoleNames,
+      allPermissions: allPermissions,
       active: json['active'] ?? true,
       emailVerified: json['emailVerified'] ?? false,
       twoFactorEnabled: json['twoFactorEnabled'] ?? false,
       lastLogin:
           json['lastLogin'] != null ? DateTime.parse(json['lastLogin']) : null,
+      passwordChangedAt: json['passwordChangedAt'] != null
+          ? DateTime.parse(json['passwordChangedAt'])
+          : null, // ✅ NOUVEAU
       specialite: json['specialite'],
-      permissions: userPermissions,
     );
   }
 
@@ -66,12 +137,16 @@ class User {
       'lastname': lastname,
       'phone': phone,
       'role': role,
+      'additionalRoles': additionalRoles.map((r) => r.toJson()).toList(),
+      'additionalRoleIds': additionalRoleIds,
+      'allRoleNames': allRoleNames,
+      'allPermissions': allPermissions,
       'active': active,
       'emailVerified': emailVerified,
       'twoFactorEnabled': twoFactorEnabled,
       'lastLogin': lastLogin?.toIso8601String(),
+      'passwordChangedAt': passwordChangedAt?.toIso8601String(), // ✅ NOUVEAU
       'specialite': specialite,
-      'permissions': permissions,
     };
   }
 
@@ -82,12 +157,16 @@ class User {
     String? lastname,
     String? phone,
     String? role,
+    List<RoleModel.Role>? additionalRoles,
+    List<String>? additionalRoleIds,
+    List<String>? allRoleNames,
+    List<String>? allPermissions,
     bool? active,
     bool? emailVerified,
     bool? twoFactorEnabled,
     DateTime? lastLogin,
+    DateTime? passwordChangedAt, // ✅ NOUVEAU
     String? specialite,
-    List<String>? permissions,
   }) {
     return User(
       id: id ?? this.id,
@@ -96,17 +175,22 @@ class User {
       lastname: lastname ?? this.lastname,
       phone: phone ?? this.phone,
       role: role ?? this.role,
+      additionalRoles: additionalRoles ?? this.additionalRoles,
+      additionalRoleIds: additionalRoleIds ?? this.additionalRoleIds,
+      allRoleNames: allRoleNames ?? this.allRoleNames,
+      allPermissions: allPermissions ?? this.allPermissions,
       active: active ?? this.active,
       emailVerified: emailVerified ?? this.emailVerified,
       twoFactorEnabled: twoFactorEnabled ?? this.twoFactorEnabled,
       lastLogin: lastLogin ?? this.lastLogin,
+      passwordChangedAt:
+          passwordChangedAt ?? this.passwordChangedAt, // ✅ NOUVEAU
       specialite: specialite ?? this.specialite,
-      permissions: permissions ?? this.permissions,
     );
   }
 
   @override
   String toString() {
-    return 'User{id: $id, email: $email, fullName: $fullName, role: $role, permissions: $permissions}';
+    return 'User{id: $id, email: $email, fullName: $fullName, role: $role, allRoles: $allRoleNames, permissions: $allPermissions}';
   }
 }

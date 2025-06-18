@@ -1,4 +1,4 @@
-// routes/authRoutes.js
+// routes/authRoutes.js - Version mise à jour avec bonnes permissions
 const express = require('express');
 const router = express.Router();
 const roleService = require('../services/roleService');
@@ -119,56 +119,16 @@ router.get('/me', authenticate, (req, res) => {
 
 router.post('/2fa/toggle', authenticate, authController.toggle2FA);
 
-// Log routes
-router.get('/logs', 
-  authenticate, 
-  authorize('view_logs'), 
-  logController.getLogs
-);
-
-// Get logs for the current user
-router.get('/logs/me', 
-  authenticate, 
-  logController.getMyLogs
-);
-
-// Get logs for a specific user
-router.get('/logs/user/:userId', 
-  authenticate, 
-  authorize('view_logs'), 
-  logController.getUserLogs
-);
-
-// Get logs for a specific resource (new route)
-router.get('/logs/resource/:resourceType/:resourceId', 
-  authenticate, 
-  authorize('view_logs'), 
-  logController.getResourceLogs
-);
-
-// Get log categories for filtering (replacing the old getEventTypes)
-router.get('/logs/categories', 
-  authenticate, 
-  logController.getLogCategories
-);
-
-// Export logs to CSV
-router.get('/logs/export', 
-  authenticate, 
-  authorize('view_logs'), 
-  logController.exportLogs
-);
-
-// Role management routes
+// ✅ Role management routes - Permissions simplifiées
 router.get('/roles', 
   authenticate, 
-  authorizeAny(['manage_roles', 'assign_role']), 
+  authorizeAny(['view_role', 'create_role', 'update_role']), 
   roleController.getRoles
 );
 
 router.get('/roles/:roleId', 
   authenticate, 
-  authorizeAny(['manage_roles', 'assign_role']), 
+  authorize('view_role'), 
   roleController.getRoleById
 );
 
@@ -181,37 +141,102 @@ router.post('/roles',
 
 router.put('/roles/:roleId', 
   authenticate, 
-  authorize('manage_roles'), 
+  authorize('update_role'), 
   validateRole, 
   roleController.updateRole
 );
 
 router.delete('/roles/:roleId', 
   authenticate, 
-  authorize('manage_roles'), 
+  authorize('delete_role'), 
   roleController.deleteRole
 );
 
 router.post('/assign-role', 
   authenticate, 
-  authorize('assign_role'), 
-  validateRoleAssignment, 
+  authorize('update_user'), 
+  (req, res, next) => {
+    const { userId, roleId } = req.body;
+    
+    if (!userId || !roleId) {
+      return res.status(400).json({ error: 'User ID and Role ID are required' });
+    }
+    
+    next();
+  },
   roleController.assignRole
 );
 
-// NEW ROUTES FOR DYNAMIC PERMISSIONS
+// ✅ Bulk assign users to role
+router.post('/bulk-assign-role', 
+  authenticate, 
+  authorize('update_user'), 
+  (req, res, next) => {
+    const { userIds, roleId } = req.body;
+    
+    if (!Array.isArray(userIds) || !roleId) {
+      return res.status(400).json({ error: 'User IDs array and Role ID are required' });
+    }
+    
+    next();
+  },
+  roleController.bulkAssignRole
+);
 
+// ✅ Get users assigned to a specific role
+router.get('/roles/:roleId/users', 
+  authenticate, 
+  authorize('view_user'), 
+  roleController.getUsersByRole
+);
+
+// ✅ NEW ROUTES FOR DYNAMIC PERMISSIONS
 // Get all unique permissions from all roles
 router.get('/permissions', 
   authenticate, 
-  authorizeAny(['manage_roles', 'create_role']), 
-  roleController.getAllPermissions
+  authorizeAny(['update_role', 'create_role']), 
+  (req, res) => {
+    // ✅ Return the simplified permissions list
+    const allPermissions = [
+      // User management
+      'view_user',
+      'create_user', 
+      'update_user',
+      'delete_user',
+      
+      // Role management
+      'view_role',
+      'create_role',
+      'update_role',
+      'delete_role',
+      
+      // Patient management
+      'view_patient',
+      'create_patient',
+      'update_patient', 
+      'delete_patient',
+      
+      // Consultation management
+      'view_consultation',
+      'create_consultation',
+      'update_consultation',
+      'delete_consultation',
+      
+      // Prescription management
+      'view_prescription',
+      'create_prescription',
+      'update_prescription',
+      'delete_prescription'
+    ];
+    
+    res.json(allPermissions);
+  }
 );
 
 // Add a permission to a role
 router.post('/roles/:roleId/permissions', 
   authenticate, 
-  authorize('manage_roles'), 
+  authorize('update_role'), 
   (req, res) => {
     const { roleId } = req.params;
     const { permission } = req.body;
@@ -229,7 +254,7 @@ router.post('/roles/:roleId/permissions',
 // Remove a permission from a role
 router.delete('/roles/:roleId/permissions/:permission', 
   authenticate, 
-  authorize('manage_roles'), 
+  authorize('update_role'), 
   (req, res) => {
     const { roleId, permission } = req.params;
     
@@ -238,11 +263,40 @@ router.delete('/roles/:roleId/permissions/:permission',
       .catch(err => res.status(400).json({ error: err.message }));
   }
 );
+// Route pour obtenir tous les utilisateurs (pour l'interface d'assignation de rôles)
+router.get('/users', 
+  authenticate, 
+  authorize('view_user'), 
+  roleController.getUsers
+);
 
-// Route to get a user's roles (if you implement multiple roles per user later)
+// ✅ Nouvelle route pour retirer un rôle d'un utilisateur
+router.post('/remove-role', 
+  authenticate, 
+  authorize('update_user'), 
+  (req, res, next) => {
+    const { userId, roleId } = req.body;
+    
+    if (!userId || !roleId) {
+      return res.status(400).json({ error: 'User ID and Role ID are required' });
+    }
+    
+    next();
+  },
+  roleController.removeRoleFromUser
+);
+
+// ✅ Route pour obtenir tous les utilisateurs avec leurs rôles détaillés
+router.get('/users-with-roles', 
+  authenticate, 
+  authorize('view_user'), 
+  roleController.getUsersWithRoles
+);
+
+// Route to get a user's roles
 router.get('/users/:userId/roles', 
   authenticate, 
-  authorizeAny(['manage_users', 'assign_role']), 
+  authorize('view_user'), 
   (req, res) => {
     const { userId } = req.params;
     

@@ -1,5 +1,6 @@
 // lib/main.dart - Version mise à jour
 import 'package:flutter/material.dart';
+import 'package:frontend/features/auth/providers/role_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
 import 'package:frontend/features/auth/providers/user_provider.dart'; // Ajout du UserProvider
@@ -18,9 +19,10 @@ class MyApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
+        ChangeNotifierProvider(create: (_) => UserProvider()),
         ChangeNotifierProvider(
-            create: (_) =>
-                UserProvider()), // Ajout pour la gestion des utilisateurs
+            create: (context) => RoleProvider()), // ✅ Ajouter ceci
+        // ... autres providers
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

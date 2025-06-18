@@ -21,21 +21,36 @@ const connectDB = async () => {
 const initializeRolesAndAdmin = async () => {
   try {
     // Define all available permissions
-    const allPermissions = [
-      'create_user',
-       'update_user',
+   const allPermissions = [
+      // User management
+      'view_user',
+      'create_user', 
+      'update_user',
       'delete_user',
+      
+      // Role management
+      'view_role',
       'create_role',
-      'manage_roles',
-      'assign_role',
-      'view_users',
-      'view_logs',
-      'manage_patients',
-      // Add specific appointment permissions
-      'create_appointment',
-      'view_appointment', 
-      'update_appointment',
-      'cancel_appointment'
+      'update_role',
+      'delete_role',
+      
+      // Patient management
+      'view_patient',
+      'create_patient',
+      'update_patient', 
+      'delete_patient',
+      
+      // Consultation management
+      'view_consultation',
+      'create_consultation',
+      'update_consultation',
+      'delete_consultation',
+      
+      // Prescription management
+      'view_prescription',
+      'create_prescription',
+      'update_prescription',
+      'delete_prescription'
     ];
 
     // Create roles with specific permissions
@@ -46,31 +61,33 @@ const initializeRolesAndAdmin = async () => {
       },
       { 
         name: 'Doctor', 
-        permissions: [
-          'view_appointment',
-          'update_appointment',
-          'cancel_appointment',
-          'manage_patients'
+     permissions: [
+          'view_patient',
+          'create_patient',
+          'update_patient',
+          'view_consultation',
+          'create_consultation',
+          'update_consultation'
         ] 
       },
       { 
         name: 'Secretary', 
-        permissions: [
-          'create_appointment',  // ✅ Add this for creating appointments
-          'view_appointment',    // ✅ Add this for viewing appointments
-          'update_appointment',  // ✅ Add this for updating appointments
-          'cancel_appointment',  // ✅ Add this for canceling appointments
-          'manage_patients'      // ✅ Keep this for general patient management
+      permissions: [
+          'view_patient',
+          'create_patient',
+          'update_patient',
+          'view_consultation',
+          'create_consultation',
+          'update_consultation'
         ] 
       },
       { 
         name: 'Receptionist', 
-        permissions: [
-          'create_appointment',
-          'view_appointment',
-          'update_appointment',
-          'manage_patients'
-        ] 
+    permissions: [
+          'view_patient',
+          'create_patient',
+          'update_patient'
+        ]
       },
       { 
         name: 'User', 
