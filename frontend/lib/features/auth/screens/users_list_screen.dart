@@ -1,4 +1,4 @@
-// lib/features/auth/screens/users_list_screen.dart - Version mise à jour avec support multi-rôles
+// lib/features/auth/screens/users_list_screen.dart - VERSION AVEC CONTRÔLE AUTOMATIQUE PERMISSIONS
 import 'package:flutter/material.dart';
 import 'package:frontend/core/models/user.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
@@ -7,6 +7,7 @@ import 'package:frontend/features/auth/providers/role_provider.dart';
 import 'package:frontend/features/auth/widgets/UsersTableHeader.dart';
 import 'package:frontend/features/auth/widgets/user_row.dart';
 import 'package:frontend/features/auth/widgets/edit_user_dialog.dart';
+import 'package:frontend/shared/widgets/permission_widget.dart';
 import 'package:provider/provider.dart';
 
 class UsersListScreen extends StatefulWidget {
@@ -24,10 +25,9 @@ class _UsersListScreenState extends State<UsersListScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      if (authProvider.permissionService.canViewUsers) {
+      if (authProvider.canViewUsers) {
         Provider.of<UserProvider>(context, listen: false).loadUsers();
         Provider.of<UserProvider>(context, listen: false).loadRoles();
-        // ✅ Charger aussi les rôles dans RoleProvider pour avoir les détails complets
         Provider.of<RoleProvider>(context, listen: false).loadRoles();
       }
     });
@@ -35,77 +35,66 @@ class _UsersListScreenState extends State<UsersListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<AuthProvider>(
-      builder: (context, authProvider, child) {
-        final permissionService = authProvider.permissionService;
-
-        if (!permissionService.canViewUsers) {
-          return Scaffold(
-            backgroundColor: Colors.white,
-            appBar: AppBar(
-              backgroundColor: Colors.white,
-              elevation: 0,
-              title: const Text('Users', style: TextStyle(color: Colors.black)),
-            ),
-            body: const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.security, size: 80, color: Colors.grey),
-                  SizedBox(height: 20),
-                  Text(
-                    'Access Denied',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.grey,
-                    ),
-                  ),
-                  SizedBox(height: 10),
-                  Text(
-                    'You do not have permission to view users.',
-                    style: TextStyle(fontSize: 16, color: Colors.grey),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-
-        return Scaffold(
+    // ✅ VÉRIFICATION PERMISSION PRINCIPALE
+    return PermissionWidget(
+      permission: 'view_user',
+      fallback: _buildAccessDenied(),
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
           backgroundColor: Colors.white,
-          appBar: AppBar(
-            backgroundColor: Colors.white,
-            elevation: 0,
-            title:
-                const Text('Users List', style: TextStyle(color: Colors.black)),
-            actions: [
-              if (permissionService.canCreateUser &&
-                  widget.onAddUserPressed != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.add, color: Colors.white),
-                    label: const Text('Add User',
-                        style: TextStyle(color: Colors.white)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF05A44F),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20)),
-                    ),
-                    onPressed: widget.onAddUserPressed!,
-                  ),
-                ),
-            ],
-          ),
-          body: _buildUserList(permissionService),
-        );
-      },
+          elevation: 0,
+          title:
+              const Text('Users List', style: TextStyle(color: Colors.black)),
+          actions: [
+            // ✅ BOUTON ADD USER SEULEMENT SI PERMISSION
+            PermissionAddButton(
+              permission: 'create_user',
+              text: 'Add User',
+              onPressed: widget.onAddUserPressed ?? () {},
+            ),
+          ],
+        ),
+        body: _buildUserList(),
+      ),
     );
   }
 
-  Widget _buildUserList(permissionService) {
+  Widget _buildAccessDenied() {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        title: const Text('Users', style: TextStyle(color: Colors.black)),
+      ),
+      body: const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.security, size: 80, color: Colors.grey),
+            SizedBox(height: 20),
+            Text(
+              'Access Denied',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey,
+              ),
+            ),
+            SizedBox(height: 10),
+            Text(
+              'You do not have permission to view users.',
+              style: TextStyle(fontSize: 16, color: Colors.grey),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUserList() {
     return Consumer<UserProvider>(
       builder: (context, userProvider, child) {
         if (userProvider.isLoading) {
@@ -173,25 +162,31 @@ class _UsersListScreenState extends State<UsersListScreen> {
                     itemCount: users.length,
                     itemBuilder: (context, index) {
                       final user = users[index];
-                      return UserRow(
-                        user: {
-                          'id': user.id,
-                          'name': user.fullName,
-                          'role': user.role,
-                          'additionalRoles': user.allRoleNames
-                              .where((name) => name != user.role)
-                              .toList(), // ✅ Rôles additionnels
-                          'status': user.active ? 'Active' : 'Blocked',
-                          'email': user.email,
-                          'specialite': user.specialite,
+                      return Consumer<AuthProvider>(
+                        builder: (context, authProvider, _) {
+                          return UserRow(
+                            user: {
+                              'id': user.id,
+                              'name': user.fullName,
+                              'role': user.role,
+                              'additionalRoles': user.allRoleNames
+                                  .where((name) => name != user.role)
+                                  .toList(),
+                              'status': user.active ? 'Active' : 'Blocked',
+                              'email': user.email,
+                              'specialite': user.specialite,
+                            },
+                            // ✅ CONTRÔLE AUTOMATIQUE DES BOUTONS SELON PERMISSIONS
+                            showEditButton: authProvider.canUpdateUser,
+                            showDeleteButton: authProvider.canDeleteUser,
+                            canUpdateStatus: authProvider.canUpdateUser,
+                            onEditPressed: () => _editUser(user, userProvider),
+                            onDeletePressed: () =>
+                                _deleteUser(user, userProvider),
+                            onStatusPressed: () =>
+                                _toggleUserStatus(user, userProvider),
+                          );
                         },
-                        showEditButton: permissionService.canUpdateUser,
-                        showDeleteButton: permissionService.canDeleteUser,
-                        canUpdateStatus: permissionService.canUpdateUser,
-                        onEditPressed: () => _editUser(user, userProvider),
-                        onDeletePressed: () => _deleteUser(user, userProvider),
-                        onStatusPressed: () =>
-                            _toggleUserStatus(user, userProvider),
                       );
                     },
                   ),
@@ -204,7 +199,6 @@ class _UsersListScreenState extends State<UsersListScreen> {
     );
   }
 
-  // ✅ UPDATED: Edit user with multi-role support
   void _editUser(User user, UserProvider userProvider) {
     showDialog(
       context: context,
@@ -215,17 +209,13 @@ class _UsersListScreenState extends State<UsersListScreen> {
           'lastname': user.lastname,
           'email': user.email,
           'role': user.role,
-          'allRoleNames':
-              user.allRoleNames, // ✅ Tous les rôles pour l'initialisation
-          'additionalRoleIds':
-              user.additionalRoleIds, // ✅ IDs des rôles additionnels
+          'allRoleNames': user.allRoleNames,
+          'additionalRoleIds': user.additionalRoleIds,
           'specialite': user.specialite,
           'status': user.active ? 'Active' : 'Blocked',
         },
         onSave: (updatedUserData) async {
           final scaffoldMessenger = ScaffoldMessenger.of(context);
-
-          debugPrint('🔄 Updating user with data: $updatedUserData');
 
           final success = await userProvider.updateUser(
             userId: user.id,
@@ -234,8 +224,8 @@ class _UsersListScreenState extends State<UsersListScreen> {
             lastname: updatedUserData['lastname'],
             specialite: updatedUserData['specialite'],
             roleId: updatedUserData['roleId'],
-            additionalRoleIds: updatedUserData['additionalRoleIds']
-                as List<String>?, // ✅ Rôles additionnels
+            additionalRoleIds:
+                updatedUserData['additionalRoleIds'] as List<String>?,
             active: updatedUserData['status'] == 'Active',
           );
 

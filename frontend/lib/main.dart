@@ -1,15 +1,14 @@
-// lib/main.dart - FIXED VERSION WITH PRESCRIPTION PROVIDER
+// lib/main.dart - VERSION CORRIGÉE AVEC ROLEPROVIDER
 import 'package:flutter/material.dart';
-import 'package:frontend/features/auth/providers/role_provider.dart';
-import 'package:frontend/features/patient/providers/patient_provider.dart';
-import 'package:frontend/features/consultation/providers/consultation_provider.dart';
-import 'package:frontend/features/prescription/providers/prescription_provider.dart'; // 🆕 CORRECT IMPORT
 import 'package:frontend/features/prescription/providers/medication_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
+import 'package:frontend/features/auth/providers/role_provider.dart'; // ✅ IMPORT AJOUTÉ
+import 'package:frontend/features/auth/widgets/auth_wrapper.dart';
+import 'package:frontend/features/patient/providers/patient_provider.dart';
+import 'package:frontend/features/consultation/providers/consultation_provider.dart';
+import 'package:frontend/features/prescription/providers/prescription_provider.dart';
 import 'package:frontend/features/auth/providers/user_provider.dart';
-import 'package:frontend/features/auth/screens/login_screen.dart';
-import 'package:frontend/features/dashboard/screens/dashbaord_screen.dart';
 
 void main() {
   runApp(const MyApp());
@@ -22,58 +21,29 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        // Auth Providers
-        ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => UserProvider()),
-        ChangeNotifierProvider(create: (_) => RoleProvider()),
+        // ✅ AuthProvider DOIT être en premier car les autres en dépendent
+        ChangeNotifierProvider(create: (context) => AuthProvider()),
 
-        // Feature Providers
-        ChangeNotifierProvider(create: (_) => PatientProvider()),
-        ChangeNotifierProvider(create: (_) => ConsultationProvider()),
-        ChangeNotifierProvider(
-            create: (_) => PrescriptionProvider()), // 🆕 FIXED
-        ChangeNotifierProvider(create: (_) => MedicationProvider()),
+        // ✅ AJOUT DE ROLEPROVIDER - CRITIQUE POUR LES ÉCRANS DE RÔLES
+        ChangeNotifierProvider(create: (context) => RoleProvider()),
+
+        // Autres providers
+        ChangeNotifierProvider(create: (context) => UserProvider()),
+        ChangeNotifierProvider(create: (context) => PatientProvider()),
+        ChangeNotifierProvider(create: (context) => ConsultationProvider()),
+        ChangeNotifierProvider(create: (context) => PrescriptionProvider()),
+        ChangeNotifierProvider(create: (context) => MedicationProvider()),
       ],
       child: MaterialApp(
+        title: 'Medical App',
         debugShowCheckedModeBanner: false,
-        title: 'TREANOS - Digital Doctor Tool',
         theme: ThemeData(
-          scaffoldBackgroundColor: Colors.white,
-          primarySwatch: Colors.blue,
-          visualDensity: VisualDensity.adaptivePlatformDensity,
+          primarySwatch: Colors.green,
           fontFamily: 'Roboto',
         ),
+        // ✅ AuthWrapper gère automatiquement la navigation
         home: const AuthWrapper(),
       ),
-    );
-  }
-}
-
-class AuthWrapper extends StatelessWidget {
-  const AuthWrapper({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Consumer<AuthProvider>(
-      builder: (context, authProvider, child) {
-        // Vérifier l'état d'authentification au démarrage
-        if (authProvider.status == AuthStatus.initial) {
-          Future.microtask(() => authProvider.checkAuthStatus());
-
-          return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(),
-            ),
-          );
-        }
-
-        // Rediriger selon l'état d'authentification
-        if (authProvider.isAuthenticated && authProvider.user != null) {
-          return DashboardScreen(user: authProvider.user!);
-        } else {
-          return const LoginScreen();
-        }
-      },
     );
   }
 }

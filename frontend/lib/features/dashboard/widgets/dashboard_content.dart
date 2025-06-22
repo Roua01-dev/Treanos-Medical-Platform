@@ -1,8 +1,9 @@
-// lib/features/dashboard/widgets/dashboard_content.dart - FINAL CLEAN VERSION
+// lib/features/dashboard/widgets/dashboard_content.dart - VERSION AVEC PERMISSIONS
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/colors.dart';
 import 'package:frontend/core/models/user.dart';
+import 'package:frontend/core/services/session_manager.dart'; // ✅ AJOUT
 import 'package:frontend/features/patient/providers/patient_provider.dart';
 import 'package:frontend/features/consultation/providers/consultation_provider.dart';
 import 'package:frontend/features/prescription/providers/prescription_provider.dart';
@@ -24,6 +25,8 @@ class DashboardContent extends StatefulWidget {
 }
 
 class _DashboardContentState extends State<DashboardContent> {
+  final SessionManager _sessionManager = SessionManager(); // ✅ AJOUT
+
   String _formattedDate = '';
   String _formattedTime = '';
   late Timer _timer;
@@ -32,7 +35,7 @@ class _DashboardContentState extends State<DashboardContent> {
   // Statistics data with default values
   int _totalPatients = 0;
   int _monthlyPatients = 0;
-  int _totalConsultations = 0; // 🆕 Total consultations
+  int _totalConsultations = 0;
   int _todayConsultations = 0;
   int _recentConsultations = 0;
   int _monthlyConsultations = 0;
@@ -42,6 +45,18 @@ class _DashboardContentState extends State<DashboardContent> {
   List<dynamic> _todayAppointments = [];
   List<dynamic> _recentAppointments = [];
   List<dynamic> _urgentCases = [];
+
+  // ✅ NOUVELLES PROPRIÉTÉS POUR LES PERMISSIONS
+  bool get _canViewPatients =>
+      SessionPermissions(_sessionManager).canViewPatients;
+  bool get _canCreatePatient =>
+      SessionPermissions(_sessionManager).canCreatePatient;
+  bool get _canViewConsultations =>
+      SessionPermissions(_sessionManager).canViewConsultations;
+  bool get _canCreateConsultation =>
+      SessionPermissions(_sessionManager).canCreateConsultation;
+  bool get _canViewMedications =>
+      SessionPermissions(_sessionManager).canViewMedications;
 
   @override
   void initState() {
@@ -64,115 +79,209 @@ class _DashboardContentState extends State<DashboardContent> {
     });
   }
 
+  // ✅ NOUVELLE MÉTHODE: Obtenir le titre approprié selon le rôle
+  String _getUserTitle() {
+    final userRole = widget.user.role?.toLowerCase() ?? '';
+
+    switch (userRole) {
+      case 'doctor':
+      case 'docteur':
+      case 'médecin':
+        return 'Dr. ${widget.user.lastname}';
+      case 'nurse':
+      case 'infirmier':
+      case 'infirmière':
+        return 'Nurse ${widget.user.lastname}';
+      case 'secretary':
+      case 'secrétaire':
+        return '${widget.user.firstname} ${widget.user.lastname}';
+      case 'admin':
+      case 'administrator':
+        return 'Admin ${widget.user.lastname}';
+      default:
+        return '${widget.user.firstname} ${widget.user.lastname}';
+    }
+  }
+
+  // ✅ NOUVELLE MÉTHODE: Obtenir le message de bienvenue approprié
+  String _getWelcomeMessage() {
+    final userRole = widget.user.role?.toLowerCase() ?? '';
+    final hour = DateTime.now().hour;
+
+    String timeGreeting;
+    if (hour < 12) {
+      timeGreeting = 'Good morning';
+    } else if (hour < 17) {
+      timeGreeting = 'Good afternoon';
+    } else {
+      timeGreeting = 'Good evening';
+    }
+
+    switch (userRole) {
+      case 'doctor':
+      case 'docteur':
+      case 'médecin':
+        return '$timeGreeting Dr. ${widget.user.lastname}';
+      case 'nurse':
+      case 'infirmier':
+      case 'infirmière':
+        return '$timeGreeting Nurse ${widget.user.lastname}';
+      case 'secretary':
+      case 'secrétaire':
+        return '$timeGreeting ${widget.user.firstname}';
+      case 'admin':
+      case 'administrator':
+        return '$timeGreeting Admin ${widget.user.lastname}';
+      default:
+        return '$timeGreeting ${widget.user.firstname}';
+    }
+  }
+
   Future<void> _loadDashboardData() async {
     if (!mounted) return;
 
     setState(() => _isLoading = true);
 
     try {
-      final hasPatientProvider =
-          Provider.of<PatientProvider?>(context, listen: false) != null;
-      final hasConsultationProvider =
-          Provider.of<ConsultationProvider?>(context, listen: false) != null;
-      final hasPrescriptionProvider =
-          Provider.of<PrescriptionProvider?>(context, listen: false) != null;
+      // ✅ CHARGEMENT CONDITIONNEL BASÉ SUR LES PERMISSIONS
 
-      // Load Patient Data
-      if (hasPatientProvider) {
-        final patientProvider =
-            Provider.of<PatientProvider>(context, listen: false);
-        await patientProvider.loadPatients();
+      // Load Patient Data seulement si permission
+      if (_canViewPatients) {
+        final hasPatientProvider =
+            Provider.of<PatientProvider?>(context, listen: false) != null;
 
-        final patients = patientProvider.patients;
-        final now = DateTime.now();
-        final startOfMonth = DateTime(now.year, now.month, 1);
+        if (hasPatientProvider) {
+          final patientProvider =
+              Provider.of<PatientProvider>(context, listen: false);
+          await patientProvider.loadPatients();
 
+          final patients = patientProvider.patients;
+          final now = DateTime.now();
+          final startOfMonth = DateTime(now.year, now.month, 1);
+
+          setState(() {
+            _totalPatients = patients.length;
+            _monthlyPatients = patients
+                .where((p) =>
+                    p.dateOfRegistration != null &&
+                    p.dateOfRegistration!.isAfter(startOfMonth))
+                .length;
+
+            final sortedPatients = List.from(patients);
+            sortedPatients.sort((a, b) =>
+                (b.dateOfRegistration ?? DateTime.now())
+                    .compareTo(a.dateOfRegistration ?? DateTime.now()));
+            _recentPatients = sortedPatients.take(5).toList();
+          });
+        }
+      } else {
+        // Si pas de permission, mettre des valeurs par défaut
         setState(() {
-          _totalPatients = patients.length;
-          _monthlyPatients = patients
-              .where((p) =>
-                  p.dateOfRegistration != null &&
-                  p.dateOfRegistration!.isAfter(startOfMonth))
-              .length;
-
-          final sortedPatients = List.from(patients);
-          sortedPatients.sort((a, b) => (b.dateOfRegistration ?? DateTime.now())
-              .compareTo(a.dateOfRegistration ?? DateTime.now()));
-          _recentPatients = sortedPatients.take(5).toList();
+          _totalPatients = 0;
+          _monthlyPatients = 0;
+          _recentPatients = [];
         });
       }
 
-      // Load Consultation Data
-      if (hasConsultationProvider) {
-        final consultationProvider =
-            Provider.of<ConsultationProvider>(context, listen: false);
-        await consultationProvider.loadConsultations();
+      // Load Consultation Data seulement si permission
+      if (_canViewConsultations) {
+        final hasConsultationProvider =
+            Provider.of<ConsultationProvider?>(context, listen: false) != null;
 
-        final consultations = consultationProvider.consultations;
-        final now = DateTime.now();
-        final startOfMonth = DateTime(now.year, now.month, 1);
-        final endOfMonth = DateTime(now.year, now.month + 1, 1);
-        final startOfToday = DateTime(now.year, now.month, now.day);
-        final startOfTomorrow = startOfToday.add(const Duration(days: 1));
-        final threeDaysAgo = now.subtract(const Duration(days: 3));
+        if (hasConsultationProvider) {
+          final consultationProvider =
+              Provider.of<ConsultationProvider>(context, listen: false);
+          await consultationProvider.loadConsultations();
 
-        final monthlyConsultationsList = consultations.where((c) {
-          final isInMonth =
-              c.date.isAfter(startOfMonth) && c.date.isBefore(endOfMonth);
-          return isInMonth;
-        }).toList();
+          final consultations = consultationProvider.consultations;
+          final now = DateTime.now();
+          final startOfMonth = DateTime(now.year, now.month, 1);
+          final endOfMonth = DateTime(now.year, now.month + 1, 1);
+          final startOfToday = DateTime(now.year, now.month, now.day);
+          final startOfTomorrow = startOfToday.add(const Duration(days: 1));
+          final threeDaysAgo = now.subtract(const Duration(days: 3));
 
-        final todayConsultationsList = consultations.where((c) {
-          final isToday =
-              c.date.isAfter(startOfToday) && c.date.isBefore(startOfTomorrow);
-          return isToday;
-        }).toList();
+          final monthlyConsultationsList = consultations.where((c) {
+            final isInMonth =
+                c.date.isAfter(startOfMonth) && c.date.isBefore(endOfMonth);
+            return isInMonth;
+          }).toList();
 
-        final recentConsultationsList = consultations.where((c) {
-          final isRecent = c.date.isAfter(threeDaysAgo);
-          return isRecent;
-        }).toList();
+          final todayConsultationsList = consultations.where((c) {
+            final isToday = c.date.isAfter(startOfToday) &&
+                c.date.isBefore(startOfTomorrow);
+            return isToday;
+          }).toList();
 
-        final urgentCasesList = consultations.where((c) {
-          final isUrgent = c.isEmergency == true ||
-              c.type.toLowerCase().contains('emergency') ||
-              c.status == 'InProgress';
-          return isUrgent;
-        }).toList();
+          final recentConsultationsList = consultations.where((c) {
+            final isRecent = c.date.isAfter(threeDaysAgo);
+            return isRecent;
+          }).toList();
 
+          final urgentCasesList = consultations.where((c) {
+            final isUrgent = c.isEmergency == true ||
+                c.type.toLowerCase().contains('emergency') ||
+                c.status == 'InProgress';
+            return isUrgent;
+          }).toList();
+
+          setState(() {
+            _totalConsultations = consultations.length;
+            _monthlyConsultations = monthlyConsultationsList.length;
+            _todayConsultations = todayConsultationsList.length;
+            _recentConsultations = recentConsultationsList.length;
+            _urgentCases = urgentCasesList;
+
+            if (todayConsultationsList.isEmpty) {
+              _todayAppointments = recentConsultationsList.take(3).toList();
+              _recentAppointments = recentConsultationsList;
+            } else {
+              _todayAppointments = todayConsultationsList;
+              _recentAppointments = recentConsultationsList;
+            }
+          });
+        }
+      } else {
+        // Si pas de permission, mettre des valeurs par défaut
         setState(() {
-          _totalConsultations = consultations.length; // 🆕 Total consultations
-          _monthlyConsultations = monthlyConsultationsList.length;
-          _todayConsultations = todayConsultationsList.length;
-          _recentConsultations = recentConsultationsList.length;
-          _urgentCases = urgentCasesList;
-
-          if (todayConsultationsList.isEmpty) {
-            _todayAppointments = recentConsultationsList.take(3).toList();
-            _recentAppointments = recentConsultationsList;
-          } else {
-            _todayAppointments = todayConsultationsList;
-            _recentAppointments = recentConsultationsList;
-          }
+          _totalConsultations = 0;
+          _monthlyConsultations = 0;
+          _todayConsultations = 0;
+          _recentConsultations = 0;
+          _urgentCases = [];
+          _todayAppointments = [];
+          _recentAppointments = [];
         });
       }
 
-      // Load Prescription Data
-      if (hasPrescriptionProvider) {
-        final prescriptionProvider =
-            Provider.of<PrescriptionProvider>(context, listen: false);
-        await prescriptionProvider.loadPrescriptions();
+      // Load Prescription Data seulement si permission
+      if (SessionPermissions(_sessionManager).canViewPrescriptions) {
+        final hasPrescriptionProvider =
+            Provider.of<PrescriptionProvider?>(context, listen: false) != null;
 
-        final prescriptions = prescriptionProvider.prescriptions;
+        if (hasPrescriptionProvider) {
+          final prescriptionProvider =
+              Provider.of<PrescriptionProvider>(context, listen: false);
+          await prescriptionProvider.loadPrescriptions();
 
+          final prescriptions = prescriptionProvider.prescriptions;
+
+          setState(() {
+            _activePrescriptions = prescriptions
+                .where(
+                    (p) => p.prescriptionInfo.status.toLowerCase() == 'active')
+                .length;
+            _pendingPrescriptions = prescriptions
+                .where(
+                    (p) => p.prescriptionInfo.status.toLowerCase() == 'pending')
+                .length;
+          });
+        }
+      } else {
+        // Si pas de permission, mettre des valeurs par défaut
         setState(() {
-          _activePrescriptions = prescriptions
-              .where((p) => p.prescriptionInfo.status.toLowerCase() == 'active')
-              .length;
-          _pendingPrescriptions = prescriptions
-              .where(
-                  (p) => p.prescriptionInfo.status.toLowerCase() == 'pending')
-              .length;
+          _activePrescriptions = 0;
+          _pendingPrescriptions = 0;
         });
       }
 
@@ -201,7 +310,7 @@ class _DashboardContentState extends State<DashboardContent> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: Colors.grey[50],
+      color: const Color.fromARGB(255, 255, 255, 255),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -229,9 +338,13 @@ class _DashboardContentState extends State<DashboardContent> {
                           flex: 2,
                           child: Column(
                             children: [
-                              _buildTodaySchedule(),
-                              const SizedBox(height: 20),
-                              _buildRecentPatients(),
+                              // ✅ Afficher seulement si permission de voir les consultations
+                              if (_canViewConsultations) ...[
+                                _buildTodaySchedule(),
+                                const SizedBox(height: 20),
+                              ],
+                              // ✅ Afficher seulement si permission de voir les patients
+                              if (_canViewPatients) _buildRecentPatients(),
                             ],
                           ),
                         ),
@@ -241,7 +354,8 @@ class _DashboardContentState extends State<DashboardContent> {
                             children: [
                               _buildQuickActions(),
                               const SizedBox(height: 20),
-                              _buildUrgentCases(),
+                              // ✅ Afficher seulement si permission de voir les consultations
+                              if (_canViewConsultations) _buildUrgentCases(),
                             ],
                           ),
                         ),
@@ -252,14 +366,22 @@ class _DashboardContentState extends State<DashboardContent> {
                       children: [
                         _buildQuickActions(),
                         const SizedBox(height: 20),
-                        _buildTodaySchedule(),
-                        const SizedBox(height: 20),
+                        // ✅ Afficher seulement si permission de voir les consultations
+                        if (_canViewConsultations) ...[
+                          _buildTodaySchedule(),
+                          const SizedBox(height: 20),
+                        ],
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(child: _buildRecentPatients()),
-                            const SizedBox(width: 16),
-                            Expanded(child: _buildUrgentCases()),
+                            // ✅ Afficher seulement si permission de voir les patients
+                            if (_canViewPatients)
+                              Expanded(child: _buildRecentPatients()),
+                            if (_canViewPatients && _canViewConsultations)
+                              const SizedBox(width: 16),
+                            // ✅ Afficher seulement si permission de voir les consultations
+                            if (_canViewConsultations)
+                              Expanded(child: _buildUrgentCases()),
                           ],
                         ),
                       ],
@@ -316,7 +438,7 @@ class _DashboardContentState extends State<DashboardContent> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Good morning Dr. ${widget.user.lastname}',
+                  _getWelcomeMessage(), // ✅ UTILISATION DE LA MÉTHODE PERSONNALISÉE
                   style: const TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
@@ -325,7 +447,7 @@ class _DashboardContentState extends State<DashboardContent> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Your medical dashboard with all essential information.',
+                  _getSubtitleMessage(), // ✅ SOUS-TITRE PERSONNALISÉ
                   style: TextStyle(
                     fontSize: 14,
                     color: Colors.white.withOpacity(0.9),
@@ -360,6 +482,30 @@ class _DashboardContentState extends State<DashboardContent> {
     );
   }
 
+  // ✅ NOUVELLE MÉTHODE: Sous-titre personnalisé selon le rôle
+  String _getSubtitleMessage() {
+    final userRole = widget.user.role?.toLowerCase() ?? '';
+
+    switch (userRole) {
+      case 'doctor':
+      case 'docteur':
+      case 'médecin':
+        return 'Your medical dashboard with all essential patient information.';
+      case 'nurse':
+      case 'infirmier':
+      case 'infirmière':
+        return 'Your nursing dashboard for patient care management.';
+      case 'secretary':
+      case 'secrétaire':
+        return 'Your administrative dashboard for clinic management.';
+      case 'admin':
+      case 'administrator':
+        return 'Your administrative dashboard with system oversight.';
+      default:
+        return 'Your dashboard with available information.';
+    }
+  }
+
   Widget _buildStatsGrid() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -386,71 +532,113 @@ class _DashboardContentState extends State<DashboardContent> {
         const SizedBox(height: 16),
         LayoutBuilder(
           builder: (context, constraints) {
-            if (constraints.maxWidth > 800) {
-              return Row(
-                children: [
-                  Expanded(
-                      child: _buildStatCard(
-                          'Total Patients',
-                          '$_totalPatients',
-                          '+$_monthlyPatients this month',
-                          Icons.people_outline,
-                          AppColors.primary,
-                          _monthlyPatients > 0 ? 'up' : 'stable')),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: _buildStatCard(
-                          'Total Consultations',
-                          '$_totalConsultations', // 🆕 Fixed variable
-                          '+$_monthlyConsultations this month',
-                          Icons.event_note_outlined,
-                          Colors.blue,
-                          _monthlyConsultations > 0 ? 'up' : 'stable')),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: _buildStatCard(
-                          'Prescriptions',
-                          '$_activePrescriptions',
-                          '$_pendingPrescriptions pending',
-                          Icons.medication_outlined,
-                          Colors.orange,
-                          _pendingPrescriptions > 0 ? 'pending' : 'stable')),
-                ],
+            // ✅ CRÉER DYNAMIQUEMENT LES CARTES SELON LES PERMISSIONS
+            List<Widget> statCards = [];
+
+            // Carte Patients (seulement si permission)
+            if (_canViewPatients) {
+              statCards.add(
+                Expanded(
+                  child: _buildStatCard(
+                    'Total Patients',
+                    '$_totalPatients',
+                    '+$_monthlyPatients this month',
+                    Icons.people_outline,
+                    AppColors.primary,
+                    _monthlyPatients > 0 ? 'up' : 'stable',
+                  ),
+                ),
               );
-            } else {
-              return Column(
-                children: [
-                  Row(
+            }
+
+            // Carte Consultations (seulement si permission)
+            if (_canViewConsultations) {
+              if (statCards.isNotEmpty) {
+                statCards.add(const SizedBox(width: 12));
+              }
+              statCards.add(
+                Expanded(
+                  child: _buildStatCard(
+                    'Total Consultations',
+                    '$_totalConsultations',
+                    '+$_monthlyConsultations this month',
+                    Icons.event_note_outlined,
+                    Colors.blue,
+                    _monthlyConsultations > 0 ? 'up' : 'stable',
+                  ),
+                ),
+              );
+            }
+
+            // Carte Prescriptions (seulement si permission)
+            if (SessionPermissions(_sessionManager).canViewPrescriptions) {
+              if (statCards.isNotEmpty) {
+                statCards.add(const SizedBox(width: 12));
+              }
+              statCards.add(
+                Expanded(
+                  child: _buildStatCard(
+                    'Prescriptions',
+                    '$_activePrescriptions',
+                    '$_pendingPrescriptions pending',
+                    Icons.medication_outlined,
+                    Colors.orange,
+                    _pendingPrescriptions > 0 ? 'pending' : 'stable',
+                  ),
+                ),
+              );
+            }
+
+            // Si aucune permission, afficher un message
+            if (statCards.isEmpty) {
+              return Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: Colors.grey[100],
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey[300]!),
+                ),
+                child: const Center(
+                  child: Column(
                     children: [
-                      Expanded(
-                          child: _buildStatCard(
-                              'Patients',
-                              '$_totalPatients',
-                              '+$_monthlyPatients',
-                              Icons.people_outline,
-                              AppColors.primary,
-                              _monthlyPatients > 0 ? 'up' : 'stable')),
-                      const SizedBox(width: 12),
-                      Expanded(
-                          child: _buildStatCard(
-                              'Consultations',
-                              '$_totalConsultations', // 🆕 Fixed variable
-                              '+$_monthlyConsultations',
-                              Icons.event_note_outlined,
-                              Colors.blue,
-                              _monthlyConsultations > 0 ? 'up' : 'stable')),
+                      Icon(Icons.info_outline, size: 48, color: Colors.grey),
+                      SizedBox(height: 12),
+                      Text(
+                        'Limited Access',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey,
+                        ),
+                      ),
+                      Text(
+                        'You have limited access to clinic statistics.',
+                        style: TextStyle(fontSize: 14, color: Colors.grey),
+                        textAlign: TextAlign.center,
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  _buildStatCard(
-                      'Prescriptions',
-                      '$_activePrescriptions',
-                      '$_pendingPrescriptions pending',
-                      Icons.medication_outlined,
-                      Colors.orange,
-                      _pendingPrescriptions > 0 ? 'pending' : 'stable'),
-                ],
+                ),
               );
+            }
+
+            if (constraints.maxWidth > 800) {
+              return Row(children: statCards);
+            } else {
+              // Version responsive pour écrans plus petits
+              if (statCards.length <= 2) {
+                return Row(children: statCards);
+              } else {
+                return Column(
+                  children: [
+                    Row(children: statCards.take(2).toList()),
+                    if (statCards.length > 2) ...[
+                      const SizedBox(height: 12),
+                      statCards[2],
+                    ],
+                  ],
+                );
+              }
             }
           },
         ),
@@ -458,6 +646,207 @@ class _DashboardContentState extends State<DashboardContent> {
     );
   }
 
+  Widget _buildQuickActions() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.purple.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child:
+                    const Icon(Icons.flash_on, color: Colors.purple, size: 18),
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                'Quick Actions',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2E3440),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // ✅ ACTIONS CONDITIONNELLES SELON LES PERMISSIONS
+
+          // New Patient - seulement si permission de créer des patients
+          if (_canCreatePatient)
+            _buildActionButton(
+              'New Patient',
+              'Add a patient',
+              Icons.person_add,
+              AppColors.primary,
+              () => _handleNavigation('Patient'),
+            )
+          else if (_canViewPatients)
+            _buildActionButton(
+              'View Patients',
+              'Browse patients',
+              Icons.people_outline,
+              AppColors.primary,
+              () => _handleNavigation('Patient'),
+            ),
+
+          if (_canCreatePatient || _canViewPatients) const SizedBox(height: 8),
+
+          // New Consultation - seulement si permission de créer des consultations
+          if (_canCreateConsultation)
+            _buildActionButton(
+              'New Consultation',
+              'Create consultation',
+              Icons.add_circle_outline,
+              Colors.blue,
+              () => _handleNavigation('Consultation'),
+            )
+          else if (_canViewConsultations)
+            _buildActionButton(
+              'View Consultations',
+              'Browse consultations',
+              Icons.event_note_outlined,
+              Colors.blue,
+              () => _handleNavigation('Consultation'),
+            ),
+
+          if (_canCreateConsultation || _canViewConsultations)
+            const SizedBox(height: 8),
+
+          // Medications - seulement si permission de voir les médicaments
+          if (_canViewMedications)
+            _buildActionButton(
+              'Medications',
+              'Manage medications',
+              Icons.medication,
+              Colors.orange,
+              () => _handleNavigation('Medications'),
+            ),
+
+          // ✅ SI AUCUNE PERMISSION, AFFICHER UN MESSAGE
+          if (!_canCreatePatient &&
+              !_canViewPatients &&
+              !_canCreateConsultation &&
+              !_canViewConsultations &&
+              !_canViewMedications)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.grey[50],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.grey[200]!),
+              ),
+              child: const Center(
+                child: Column(
+                  children: [
+                    Icon(Icons.lock_outline, size: 32, color: Colors.grey),
+                    SizedBox(height: 8),
+                    Text(
+                      'No Actions Available',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.grey,
+                      ),
+                    ),
+                    Text(
+                      'Contact administrator for access',
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _handleNavigation(String destination) {
+    if (widget.onNavigate != null) {
+      widget.onNavigate!(destination);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Opening $destination...'),
+          backgroundColor: AppColors.primary,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Widget _buildActionButton(String title, String subtitle, IconData icon,
+      Color color, VoidCallback? onPressed) {
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.05),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withOpacity(0.2)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Icon(icon, color: color, size: 16),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      color: color,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios, size: 12, color: Colors.grey[400]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ✅ CONTINUER AVEC LES AUTRES WIDGETS (sans changement majeur car déjà conditionnels)
   Widget _buildStatCard(String title, String value, String subtitle,
       IconData icon, Color color, String trend) {
     return Container(
@@ -841,133 +1230,6 @@ class _DashboardContentState extends State<DashboardContent> {
               ),
             ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildQuickActions() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.purple.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child:
-                    const Icon(Icons.flash_on, color: Colors.purple, size: 18),
-              ),
-              const SizedBox(width: 10),
-              const Text(
-                'Quick Actions',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF2E3440),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _buildActionButton('New Patient', 'Add a patient', Icons.person_add,
-              AppColors.primary, () => _handleNavigation('Patient')),
-          const SizedBox(height: 8),
-          _buildActionButton(
-              'New Consultation',
-              'Create consultation',
-              Icons.add_circle_outline,
-              Colors.blue,
-              () => _handleNavigation('Consultation')),
-          const SizedBox(height: 8),
-          _buildActionButton(
-              'Medications',
-              'Manage medications',
-              Icons.medication,
-              Colors.orange,
-              () => _handleNavigation('Medications')),
-        ],
-      ),
-    );
-  }
-
-  void _handleNavigation(String destination) {
-    if (widget.onNavigate != null) {
-      widget.onNavigate!(destination);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Opening $destination...'),
-          backgroundColor: AppColors.primary,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-  }
-
-  Widget _buildActionButton(String title, String subtitle, IconData icon,
-      Color color, VoidCallback? onPressed) {
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.05),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withOpacity(0.2)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Icon(icon, color: color, size: 16),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                      color: color,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: Colors.grey[600],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.arrow_forward_ios, size: 12, color: Colors.grey[400]),
-          ],
-        ),
       ),
     );
   }

@@ -46,7 +46,6 @@ class ApiService {
     }
 
     try {
-      debugPrint('GET: $uri');
 
       final response = await http
           .get(
@@ -55,9 +54,7 @@ class ApiService {
           )
           .timeout(_timeout);
 
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response body: ${response.body}');
-
+    
       return response;
     } catch (e) {
       debugPrint('GET Error: $e');
@@ -71,8 +68,7 @@ class ApiService {
     final url = Uri.parse('$_baseUrl$endpoint');
 
     try {
-      debugPrint('POST: $url');
-      debugPrint('Data: ${jsonEncode(data)}');
+  
 
       final response = await http
           .post(
@@ -82,8 +78,7 @@ class ApiService {
           )
           .timeout(_timeout);
 
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response body: ${response.body}');
+    
 
       return response;
     } catch (e) {
@@ -98,8 +93,7 @@ class ApiService {
     final url = Uri.parse('$_baseUrl$endpoint');
 
     try {
-      debugPrint('PUT: $url');
-      debugPrint('Data: ${jsonEncode(data)}');
+ 
 
       final response = await http
           .put(
@@ -109,8 +103,7 @@ class ApiService {
           )
           .timeout(_timeout);
 
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response body: ${response.body}');
+
 
       return response;
     } catch (e) {
@@ -125,7 +118,6 @@ class ApiService {
     final url = Uri.parse('$_baseUrl$endpoint');
 
     try {
-      debugPrint('DELETE: $url');
 
       final response = await http
           .delete(
@@ -134,8 +126,7 @@ class ApiService {
           )
           .timeout(_timeout);
 
-      debugPrint('Response status: ${response.statusCode}');
-      debugPrint('Response body: ${response.body}');
+  
 
       return response;
     } catch (e) {

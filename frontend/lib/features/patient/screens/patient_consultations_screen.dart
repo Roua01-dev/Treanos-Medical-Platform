@@ -6,6 +6,7 @@ import 'package:frontend/features/consultation/models/consultation.dart';
 import 'package:frontend/features/consultation/services/consultation_service.dart';
 import 'package:frontend/features/patient/models/patient.dart';
 import 'package:frontend/features/patient/services/patient_service.dart';
+import 'package:frontend/shared/widgets/permission_widget.dart';
 import 'package:intl/intl.dart';
 
 class PatientConsultationsScreen extends StatefulWidget {
@@ -110,9 +111,13 @@ class _PatientConsultationsScreenState
                   ),
                 ),
                 const Spacer(),
-                AddButton(
-                  text: 'New Consultation',
-                  onPressed: widget.onNewConsultation,
+                PermissionWidget(
+                  permission: 'create_consultation',
+                  hideIfNoPermission: true,
+                  child: AddButton(
+                    text: 'New Consultation',
+                    onPressed: widget.onNewConsultation,
+                  ),
                 ),
               ],
             ),

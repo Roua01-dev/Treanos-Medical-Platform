@@ -16,15 +16,15 @@ router.use(isStaff);
 
 // Routes de recherche et filtrage (BEFORE parameterized routes)
 router.get('/search', 
-  hasPermission(CONSULTATION.SEARCH), 
+  hasPermission(CONSULTATION.VIEW), 
   consultationController.searchConsultations);
 
 router.get('/filter', 
-  hasPermission(CONSULTATION_FILTERS.FILTER_BY_DATE), 
+  hasPermission(CONSULTATION.VIEW), 
   consultationController.filterConsultations);
 
 router.get('/patient/:patientId', 
-  hasPermission(CONSULTATION_FILTERS.FILTER_BY_PATIENT), 
+  hasPermission(CONSULTATION.VIEW), 
   consultationController.getConsultationsByPatient);
 
 // Routes principales consultations

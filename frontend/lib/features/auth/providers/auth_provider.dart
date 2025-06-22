@@ -1,94 +1,170 @@
-// lib/features/auth/providers/auth_provider.dart - Version mise à jour
+// lib/features/auth/providers/auth_provider.dart - VERSION AVEC DEBUG 2FA
 import 'package:flutter/foundation.dart';
 import 'package:frontend/core/models/user.dart';
-import 'package:frontend/core/services/api_service.dart';
-import 'package:frontend/core/services/permission_service.dart';
-import 'package:frontend/core/services/storage_service.dart';
+import 'package:frontend/core/services/session_manager.dart';
 import 'package:frontend/features/auth/services/auth_api_service.dart';
 import 'package:frontend/features/auth/models/login_request.dart';
 import 'package:frontend/features/auth/models/login_response.dart';
-import 'package:jwt_decoder/jwt_decoder.dart';
-import 'dart:convert';
+import 'package:frontend/features/auth/models/two_factor_request.dart';
+import 'package:frontend/features/auth/models/forgot_password_request.dart';
 
 enum AuthStatus {
   initial,
   loading,
   authenticated,
-  unauthenticated,
   twoFactorRequired,
+  unauthenticated,
   error,
 }
 
 class AuthProvider with ChangeNotifier {
   final AuthApiService _authApiService = AuthApiService();
-  final ApiService _apiService = ApiService();
-  final PermissionService _permissionService = PermissionService();
-  final StorageService _storageService = StorageService();
+  final SessionManager _sessionManager = SessionManager();
 
   AuthStatus _status = AuthStatus.initial;
   User? _user;
-  String? _accessToken;
-  String? _refreshToken;
-  String? _serviceToken;
   String? _errorMessage;
-  String? _tempUserId;
   String? _tempUserEmail;
-  List<String> _userPermissions = [];
+  String? _tempUserId;
 
   // Getters
   AuthStatus get status => _status;
-  User? get user => _user;
-  String? get accessToken => _accessToken;
-  String? get refreshToken => _refreshToken;
-  String? get serviceToken => _serviceToken;
-  String? get errorMessage => _errorMessage;
-  String? get tempUserId => _tempUserId;
-  String? get tempUserEmail => _tempUserEmail;
-  List<String> get userPermissions => List.unmodifiable(_userPermissions);
-  PermissionService get permissionService => _permissionService;
-
-  bool get isAuthenticated =>
-      _status == AuthStatus.authenticated && _user != null;
+  bool get isAuthenticated => _status == AuthStatus.authenticated;
   bool get isLoading => _status == AuthStatus.loading;
-  bool get isTwoFactorRequired => _status == AuthStatus.twoFactorRequired;
+  User? get user => _user;
+  String? get errorMessage => _errorMessage;
+  String? get tempUserEmail => _tempUserEmail;
+  String? get tempUserId => _tempUserId;
 
+  // Session Manager getters
+  bool get hasSession => _sessionManager.isAuthenticated;
+  List<String> get permissions => _sessionManager.permissions;
+
+  AuthProvider() {
+    _initializeAuth();
+  }
+
+  /// Initialise l'authentification au démarrage
+  Future<void> _initializeAuth() async {
+    debugPrint('🚀 Initializing AuthProvider...');
+
+    try {
+      _setStatus(AuthStatus.loading);
+
+      // Tenter de restaurer la session depuis le storage
+      final hasValidSession = await _sessionManager.initializeSession();
+
+      if (hasValidSession) {
+        debugPrint('✅ Valid session found, restoring user...');
+        await _restoreUserFromSession();
+      } else {
+        debugPrint('❌ No valid session found');
+        _setStatus(AuthStatus.unauthenticated);
+      }
+    } catch (e) {
+      debugPrint('❌ Error initializing auth: $e');
+      _setStatus(AuthStatus.unauthenticated);
+    }
+  }
+
+  /// Restaure l'utilisateur depuis la session
+  Future<void> _restoreUserFromSession() async {
+    try {
+      final userInfo = _sessionManager.userInfo;
+      if (userInfo != null) {
+        // Créer un objet User depuis les données de session
+        _user = User(
+          id: userInfo['id'] ?? '',
+          email: userInfo['email'] ?? '',
+          firstname: userInfo['firstname'] ?? '',
+          lastname: userInfo['lastname'] ?? '',
+          role: userInfo['role'] ?? '',
+          allPermissions: _sessionManager.permissions,
+          allRoleNames: [userInfo['role'] ?? ''],
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+          specialite: userInfo['specialite'],
+        );
+
+        debugPrint('✅ User restored from session: ${_user!.email}');
+        _setStatus(AuthStatus.authenticated);
+      } else {
+        throw Exception('No user info in session');
+      }
+    } catch (e) {
+      debugPrint('❌ Error restoring user from session: $e');
+      await _sessionManager.clearSession();
+      _setStatus(AuthStatus.unauthenticated);
+    }
+  }
+
+  /// Login - Étape 1
   Future<bool> login(String email, String password) async {
     try {
+      debugPrint('🔐 Attempting login for: $email');
       _setStatus(AuthStatus.loading);
       _clearError();
 
       final request = LoginRequest(email: email, password: password);
       final response = await _authApiService.login(request);
 
-      if (response.success && response.data != null) {
-        final loginResponse = response.data!;
+      debugPrint('🔍 ========== LOGIN RESPONSE DEBUG ==========');
+      debugPrint('🔍 API Response success: ${response.success}');
+      debugPrint('🔍 API Response error: ${response.error}');
+      debugPrint('🔍 API Response data null: ${response.data == null}');
 
-        _tempUserId = loginResponse.user?.id ?? loginResponse.userId;
-        _tempUserEmail = email;
-        _accessToken = loginResponse.accessToken;
-        _refreshToken = loginResponse.refreshToken;
-        _serviceToken = loginResponse.serviceToken;
+      if (response.data != null) {
+        final loginData = response.data!;
+        debugPrint(
+            '🔍 Login data twoFactorRequired: ${loginData.twoFactorRequired}');
+        debugPrint('🔍 Login data userId: ${loginData.userId}');
+        debugPrint(
+            '🔍 Login data hasAccessToken: ${loginData.accessToken != null}');
+        debugPrint('🔍 Login data hasUser: ${loginData.user != null}');
+      }
+      debugPrint('🔍 ========================================');
 
-        _setStatus(AuthStatus.twoFactorRequired);
-        await resend2FACode();
-        return true;
+      // ✅ CORRIGÉ: Traiter la réponse peu importe success
+      if (response.data != null) {
+        final loginData = response.data!;
+
+        if (loginData.twoFactorRequired == true) {
+          // ✅ 2FA requis - Sauvegarder les données temporaires
+          _tempUserEmail = email;
+          _tempUserId = loginData.userId;
+          debugPrint('📱 Setting 2FA status...');
+          debugPrint('📱 Temp email: $_tempUserEmail');
+          debugPrint('📱 Temp userId: $_tempUserId');
+          _setStatus(AuthStatus.twoFactorRequired);
+          debugPrint('📱 Status set to: $_status');
+          return true; // ✅ Retourner true car 2FA est un succès partiel
+        } else if (loginData.accessToken != null && loginData.user != null) {
+          // Login direct (pas de 2FA)
+          await _handleSuccessfulLogin(loginData);
+          return true;
+        }
       }
 
+      // ✅ Cas d'erreur
       _setError(response.error ?? 'Login failed');
+      debugPrint('❌ Setting error status: ${response.error}');
       return false;
     } catch (e) {
-      _setError('Login error: $e');
+      debugPrint('❌ Login exception: $e');
+      _setError('Login failed: $e');
       return false;
     }
   }
 
+  /// Vérification 2FA - Étape 2
   Future<bool> verify2FA(String code) async {
     try {
+      debugPrint('🔢 Verifying 2FA code for user: $_tempUserId');
       _setStatus(AuthStatus.loading);
       _clearError();
 
       if (_tempUserId == null) {
-        _setError('User ID not available for verification');
+        _setError('No pending 2FA verification');
         return false;
       }
 
@@ -96,192 +172,186 @@ class AuthProvider with ChangeNotifier {
       final response = await _authApiService.verify2FA(request);
 
       if (response.success && response.data != null) {
+        debugPrint('✅ 2FA verification successful');
         await _handleSuccessfulLogin(response.data!);
+        _clearTempData();
         return true;
-      }
-
-      _setError(response.error ?? '2FA verification failed');
-      _setStatus(AuthStatus.twoFactorRequired);
-      return false;
-    } catch (e) {
-      _setError('2FA verification error: $e');
-      _setStatus(AuthStatus.twoFactorRequired);
-      return false;
-    }
-  }
-
-  Future<bool> resend2FACode() async {
-    try {
-      if (_tempUserEmail == null) {
-        _setError('No email available for resending code');
+      } else {
+        _setError(response.error ?? '2FA verification failed');
         return false;
       }
-
-      final response = await _authApiService.resend2FACode(_tempUserEmail!);
-
-      if (response.success) {
-        debugPrint('2FA code resent successfully');
-        return true;
-      }
-
-      _setError(response.error ?? 'Failed to resend code');
-      return false;
     } catch (e) {
-      _setError('Resend code error: $e');
+      debugPrint('❌ 2FA verification error: $e');
+      _setError('2FA verification failed: $e');
       return false;
     }
   }
 
+  /// Gère le login réussi (avec ou sans 2FA)
+  Future<void> _handleSuccessfulLogin(LoginResponse loginData) async {
+    try {
+      debugPrint('✅ Handling successful login');
+
+      // Vérifier que nous avons tous les tokens et l'utilisateur
+      if (loginData.accessToken == null ||
+          loginData.refreshToken == null ||
+          loginData.user == null) {
+        throw Exception('Incomplete login data');
+      }
+
+      // Sauvegarder la session
+      await _sessionManager.saveSession(
+        accessToken: loginData.accessToken!,
+        refreshToken: loginData.refreshToken!,
+        serviceToken: loginData.serviceToken ?? '',
+        userData: loginData.user!.toJson(),
+      );
+
+      // Mettre à jour l'état local
+      _user = loginData.user!;
+      _setStatus(AuthStatus.authenticated);
+
+      debugPrint('🎉 Login successful for: ${_user!.email}');
+    } catch (e) {
+      debugPrint('❌ Error handling successful login: $e');
+      _setError('Failed to complete login: $e');
+    }
+  }
+
+  /// Mot de passe oublié
   Future<bool> forgotPassword(String email) async {
     try {
+      debugPrint('📧 Sending password reset for: $email');
       _clearError();
 
       final request = ForgotPasswordRequest(email: email);
       final response = await _authApiService.forgotPassword(request);
 
       if (response.success) {
-        debugPrint('Password reset email sent');
+        debugPrint('✅ Password reset email sent successfully');
         return true;
+      } else {
+        _setError(response.error ?? 'Failed to send reset email');
+        return false;
       }
-
-      _setError(response.error ?? 'Failed to send reset email');
-      return false;
     } catch (e) {
-      _setError('Forgot password error: $e');
+      debugPrint('❌ Forgot password error: $e');
+      _setError('Failed to send reset email: $e');
       return false;
     }
   }
 
+  /// Renvoyer le code 2FA
+  Future<bool> resend2FACode() async {
+    try {
+      if (_tempUserEmail == null) {
+        _setError('No email available for resend');
+        return false;
+      }
+
+      final response = await _authApiService.resend2FACode(_tempUserEmail!);
+      return response.success;
+    } catch (e) {
+      debugPrint('❌ Resend 2FA error: $e');
+      _setError('Failed to resend code: $e');
+      return false;
+    }
+  }
+
+  /// Déconnexion rapide
   Future<void> logout() async {
     try {
-      await _authApiService.logout();
-    } catch (e) {
-      debugPrint('Logout API error: $e');
-    } finally {
-      await _clearAuthData();
-      _setStatus(AuthStatus.unauthenticated);
-    }
-  }
+      debugPrint('🚪 Logging out user: ${_user?.email}');
 
-  // Nouvelle méthode pour gérer une connexion réussie avec permissions
-  Future<void> _handleSuccessfulLogin(LoginResponse response) async {
-    try {
-      _user = response.user;
-      _accessToken = response.accessToken;
-      _refreshToken = response.refreshToken;
-      _serviceToken = response.serviceToken;
-
-      // Sauvegarder les tokens
-      if (_accessToken != null) {
-        await _storageService.saveToken(_accessToken!);
-      }
-      if (_refreshToken != null) {
-        await _storageService.saveRefreshToken(_refreshToken!);
-      }
-
-      // Extraire et configurer les permissions depuis le token JWT
-      if (_accessToken != null) {
-        final decodedToken = JwtDecoder.decode(_accessToken!);
-        final permissions =
-            List<String>.from(decodedToken['permissions'] ?? []);
-        final role = decodedToken['role'] ?? '';
-
-        _userPermissions = permissions;
-        _permissionService.setUserPermissions(permissions, role);
-
-        debugPrint('Login successful. Permissions set: $permissions');
-        debugPrint('User role: $role');
-      }
-
-      // Sauvegarder les données utilisateur
-      if (_user != null) {
-        await _storageService.saveUserData(jsonEncode(_user!.toJson()));
-      }
-
-      // Configurer les tokens dans l'ApiService
-      if (_accessToken != null && _refreshToken != null) {
-        _apiService.setTokens(_accessToken!, _refreshToken!);
-      }
-
-      _setStatus(AuthStatus.authenticated);
-      debugPrint('Login successful for user: ${_user?.email}');
-
-      // Nettoyer les données temporaires
+      _user = null;
       _clearTempData();
+      _clearError();
+      _setStatus(AuthStatus.unauthenticated);
 
-      notifyListeners();
-    } catch (e) {
-      debugPrint('Error handling successful login: $e');
-      _setError('Error processing login data');
-    }
-  }
+      await _sessionManager.clearSession();
 
-  void updateUser(User updatedUser) {
-    if (updatedUser.id == user?.id) {
-      _user = updatedUser;
-      notifyListeners();
-    }
-  }
-
-  // Vérifier si l'utilisateur est connecté au démarrage de l'app
-  Future<void> checkAuthStatus() async {
-    try {
-      final token = await _storageService.getToken();
-
-      if (token != null && !JwtDecoder.isExpired(token)) {
-        // Token valide, récupérer les données utilisateur
-        final userDataString = await _storageService.getUserData();
-        final refreshToken = await _storageService.getRefreshToken();
-
-        if (userDataString != null) {
-          final userData = jsonDecode(userDataString);
-          _user = User.fromJson(userData);
-          _accessToken = token;
-          _refreshToken = refreshToken;
-
-          // Restaurer les permissions depuis le token
-          final decodedToken = JwtDecoder.decode(token);
-          final permissions =
-              List<String>.from(decodedToken['permissions'] ?? []);
-          final role = decodedToken['role'] ?? '';
-
-          _userPermissions = permissions;
-          _permissionService.setUserPermissions(permissions, role);
-
-          // Configurer les tokens dans l'ApiService
-          if (_refreshToken != null) {
-            _apiService.setTokens(_accessToken!, _refreshToken!);
-          }
-
-          _setStatus(AuthStatus.authenticated);
-          debugPrint('User authenticated from stored token');
-          debugPrint('Permissions restored: $permissions');
-          return;
+      Future.microtask(() async {
+        try {
+          await _authApiService.logout();
+          debugPrint('✅ Server logout completed');
+        } catch (e) {
+          debugPrint('⚠️ Server logout failed: $e');
         }
-      }
+      });
 
-      // Token invalide ou expiré
-      await _clearAuthData();
-      _setStatus(AuthStatus.unauthenticated);
-      debugPrint('No valid authentication found');
+      debugPrint('✅ Logout completed');
     } catch (e) {
-      debugPrint('Error checking auth status: $e');
-      await _clearAuthData();
+      debugPrint('❌ Logout error: $e');
+      _user = null;
+      _clearTempData();
       _setStatus(AuthStatus.unauthenticated);
+      await _sessionManager.clearSession();
     }
   }
 
-  // Helpers privés
+  /// Met à jour les informations utilisateur
+  void updateUser(User updatedUser) {
+    _user = updatedUser;
+    _sessionManager.updateUserInfo(updatedUser.toJson());
+    notifyListeners();
+  }
+
+  // Méthodes pour les permissions
+  bool hasPermission(String permission) {
+    return _sessionManager.hasPermission(permission);
+  }
+
+  bool hasAnyPermission(List<String> permissions) {
+    return _sessionManager.hasAnyPermission(permissions);
+  }
+
+  bool hasAllPermissions(List<String> permissions) {
+    return _sessionManager.hasAllPermissions(permissions);
+  }
+
+  bool hasRole(String role) {
+    return _sessionManager.hasRole(role);
+  }
+
+// Getters pour les permissions communes - VERSION AVEC MEDICATIONS
+  bool get canViewUsers => hasPermission('view_user');
+  bool get canCreateUser => hasPermission('create_user');
+  bool get canUpdateUser => hasPermission('update_user');
+  bool get canDeleteUser => hasPermission('delete_user');
+  bool get canViewRoles => hasPermission('view_role');
+  bool get canCreateRole => hasPermission('create_role');
+  bool get canUpdateRole => hasPermission('update_role');
+  bool get canDeleteRole => hasPermission('delete_role');
+  bool get canViewPatients => hasPermission('view_patient');
+  bool get canCreatePatient => hasPermission('create_patient');
+  bool get canUpdatePatient => hasPermission('update_patient');
+  bool get canDeletePatient => hasPermission('delete_patient');
+  bool get canViewConsultations => hasPermission('view_consultation');
+  bool get canCreateConsultation => hasPermission('create_consultation');
+  bool get canUpdateConsultation => hasPermission('update_consultation');
+  bool get canDeleteConsultation => hasPermission('delete_consultation');
+  bool get canViewPrescriptions => hasPermission('view_prescription');
+  bool get canCreatePrescription => hasPermission('create_prescription');
+  bool get canUpdatePrescription => hasPermission('update_prescription');
+  bool get canDeletePrescription => hasPermission('delete_prescription');
+
+  // ✅ AJOUT: Medication permissions
+  bool get canViewMedications => hasPermission('view_medication');
+  bool get canCreateMedication => hasPermission('create_medication');
+  bool get canUpdateMedication => hasPermission('update_medication');
+  bool get canDeleteMedication => hasPermission('delete_medication');
+  // Méthodes privées
   void _setStatus(AuthStatus status) {
+    debugPrint('🔄 Status change: $_status → $status');
     _status = status;
     notifyListeners();
   }
 
   void _setError(String error) {
+    debugPrint('❌ Setting error: $error');
     _errorMessage = error;
     _status = AuthStatus.error;
     notifyListeners();
-    debugPrint('Auth error: $error');
   }
 
   void _clearError() {
@@ -289,26 +359,13 @@ class AuthProvider with ChangeNotifier {
   }
 
   void _clearTempData() {
-    _tempUserId = null;
     _tempUserEmail = null;
+    _tempUserId = null;
   }
 
-  Future<void> _clearAuthData() async {
-    _user = null;
-    _accessToken = null;
-    _refreshToken = null;
-    _serviceToken = null;
-    _userPermissions.clear();
-
-    // Nettoyer le stockage
-    await _storageService.clearAll();
-
-    // Nettoyer les permissions
-    _permissionService.clearPermissions();
-
-    // Nettoyer l'API service
-    _apiService.clearTokens();
-
-    _clearTempData();
+  @override
+  void dispose() {
+    _sessionManager.dispose();
+    super.dispose();
   }
 }

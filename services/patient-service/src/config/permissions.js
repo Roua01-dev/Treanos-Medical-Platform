@@ -10,13 +10,7 @@ module.exports = {
   },
   
   // Permissions historique médical
-  MEDICAL_HISTORY: {
-    VIEW: 'view_medical_history',
-    ADD: 'add_medical_history',
-    UPDATE: 'update_medical_history',
-    DELETE: 'delete_medical_history',
-    SEARCH: 'search_medical_history'
-  },
+
   
   // Permissions statistiques
   STATS: {

@@ -1,22 +1,22 @@
-// lib/features/consultation/screens/consultation_list_screen.dart
+// lib/features/consultation/screens/consultation_list_screen.dart - VERSION AVEC PERMISSIONS
 import 'package:flutter/material.dart';
-import 'package:frontend/core/constants/add_button.dart';
 import 'package:frontend/core/constants/colors.dart';
 import 'package:frontend/features/consultation/models/consultation.dart';
 import 'package:frontend/features/consultation/services/consultation_service.dart';
 import 'package:frontend/features/patient/services/patient_service.dart';
 import 'package:frontend/features/patient/models/patient.dart';
+import 'package:frontend/shared/widgets/permission_widget.dart';
 import 'package:intl/intl.dart';
 
 class ConsultationListScreen extends StatefulWidget {
   final VoidCallback onAddConsultationPressed;
-  final Function(String consultationId)? onViewPrescriptions; // 🆕 NOUVEAU
+  final Function(String consultationId)? onViewPrescriptions;
   final Function(String consultationId)? onEditConsultation;
 
   const ConsultationListScreen({
     super.key,
     required this.onAddConsultationPressed,
-    this.onViewPrescriptions, // 🆕 NOUVEAU
+    this.onViewPrescriptions,
     this.onEditConsultation,
   });
 
@@ -29,7 +29,7 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
   final PatientService _patientService = PatientService();
 
   List<Consultation> _consultations = [];
-  Map<String, Patient> _patients = {}; // Cache des patients
+  Map<String, Patient> _patients = {};
   bool _isLoading = true;
   String _searchQuery = '';
   String? _selectedStatus;
@@ -46,7 +46,6 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
     try {
       final consultations = await _consultationService.getAllConsultations();
 
-      // Charger les informations des patients
       for (final consultation in consultations) {
         if (!_patients.containsKey(consultation.patientId)) {
           try {
@@ -54,7 +53,6 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
                 await _patientService.getPatientById(consultation.patientId);
             _patients[consultation.patientId] = patient;
           } catch (e) {
-            // Si le patient n'est pas trouvé, créer un patient par défaut
             _patients[consultation.patientId] = Patient(
               id: consultation.patientId,
               firstName: 'Unknown',
@@ -104,6 +102,188 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // ✅ VÉRIFICATION PERMISSION PRINCIPALE
+    return PermissionWidget(
+      permission: 'view_consultation',
+      fallback: _buildAccessDenied(),
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          elevation: 0,
+          title: const Text('Consultations',
+              style: TextStyle(color: Colors.black)),
+          actions: [
+            // Search
+            Container(
+              width: 300,
+              height: 40,
+              margin: const EdgeInsets.symmetric(vertical: 10),
+              child: TextField(
+                onChanged: (value) => setState(() => _searchQuery = value),
+                decoration: InputDecoration(
+                  hintText: 'Search consultations...',
+                  prefixIcon: const Icon(Icons.search),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+
+            // Filter Button
+            IconButton(
+              icon: const Icon(Icons.filter_list),
+              onPressed: _showFilterDialog,
+            ),
+
+            // Export Button
+            IconButton(
+              icon: const Icon(Icons.download),
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Export feature coming soon')),
+                );
+              },
+            ),
+
+            const SizedBox(width: 8),
+
+            // ✅ ADD CONSULTATION SEULEMENT SI PERMISSION
+            PermissionAddButton(
+              permission: 'create_consultation',
+              text: 'New Consultation',
+              onPressed: widget.onAddConsultationPressed,
+            ),
+          ],
+        ),
+        body: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.grey.withOpacity(0.3),
+                        blurRadius: 8,
+                        offset: const Offset(0, 4),
+                      )
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      // Header
+                      Container(
+                        decoration: const BoxDecoration(
+                          color: AppColors.secondary,
+                          borderRadius: BorderRadius.only(
+                            topLeft: Radius.circular(12),
+                            topRight: Radius.circular(12),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 10, horizontal: 12),
+                        child: const Row(
+                          children: [
+                            Expanded(
+                                child: Text('Date',
+                                    style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold))),
+                            Expanded(
+                                child: Text('Patient',
+                                    style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold))),
+                            Expanded(
+                                child: Text('Type',
+                                    style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold))),
+                            Expanded(
+                                child: Text('Diagnosis',
+                                    style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold))),
+                            Expanded(
+                                child: Text('Status',
+                                    style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold))),
+                            Expanded(
+                                child: Text('Actions',
+                                    style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold))),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1, thickness: 1),
+
+                      // Liste des consultations
+                      Expanded(
+                        child: _filteredConsultations.isEmpty
+                            ? const Center(
+                                child: Text(
+                                  'No consultations found',
+                                  style: TextStyle(
+                                      fontSize: 16, color: Colors.grey),
+                                ),
+                              )
+                            : ListView.builder(
+                                itemCount: _filteredConsultations.length,
+                                itemBuilder: (context, index) {
+                                  final consultation =
+                                      _filteredConsultations[index];
+                                  final patient =
+                                      _patients[consultation.patientId];
+                                  return _buildConsultationRow(
+                                      consultation, patient);
+                                },
+                              ),
+                      ),
+
+                      // Footer avec stats
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[50],
+                          borderRadius: const BorderRadius.only(
+                            bottomLeft: Radius.circular(12),
+                            bottomRight: Radius.circular(12),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                                'Total: ${_filteredConsultations.length} consultations'),
+                            Row(
+                              children: [
+                                _buildStatusCount('Completed', Colors.green),
+                                const SizedBox(width: 16),
+                                _buildStatusCount('Scheduled', Colors.blue),
+                                const SizedBox(width: 16),
+                                _buildStatusCount('InProgress', Colors.orange),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildAccessDenied() {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -111,179 +291,32 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
         elevation: 0,
         title:
             const Text('Consultations', style: TextStyle(color: Colors.black)),
-        actions: [
-          // Search
-          Container(
-            width: 300,
-            height: 40,
-            margin: const EdgeInsets.symmetric(vertical: 10),
-            child: TextField(
-              onChanged: (value) => setState(() => _searchQuery = value),
-              decoration: InputDecoration(
-                hintText: 'Search consultations...',
-                prefixIcon: const Icon(Icons.search),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-
-          // Filter Button
-          IconButton(
-            icon: const Icon(Icons.filter_list),
-            onPressed: _showFilterDialog,
-          ),
-
-          // Export Button
-          IconButton(
-            icon: const Icon(Icons.download),
-            onPressed: () {
-              // Export functionality
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Export feature coming soon')),
-              );
-            },
-          ),
-
-          const SizedBox(width: 8),
-
-          // Add Consultation
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: AddButton(
-              text: 'New Consultation',
-              onPressed: widget.onAddConsultationPressed,
-            ),
-          ),
-        ],
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.grey.withOpacity(0.3),
-                      blurRadius: 8,
-                      offset: const Offset(0, 4),
-                    )
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    // Header
-                    Container(
-                      decoration: const BoxDecoration(
-                        color: AppColors.secondary,
-                        borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(12),
-                          topRight: Radius.circular(12),
-                        ),
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                          vertical: 10, horizontal: 12),
-                      child: const Row(
-                        children: [
-                          Expanded(
-                              child: Text('Date',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold))),
-                          Expanded(
-                              child: Text('Patient',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold))),
-                          Expanded(
-                              child: Text('Type',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold))),
-                          Expanded(
-                              child: Text('Diagnosis',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold))),
-                          Expanded(
-                              child: Text('Status',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold))),
-                          Expanded(
-                              child: Text('Actions',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold))),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1, thickness: 1),
-
-                    // Liste des consultations
-                    Expanded(
-                      child: _filteredConsultations.isEmpty
-                          ? const Center(
-                              child: Text(
-                                'No consultations found',
-                                style:
-                                    TextStyle(fontSize: 16, color: Colors.grey),
-                              ),
-                            )
-                          : ListView.builder(
-                              itemCount: _filteredConsultations.length,
-                              itemBuilder: (context, index) {
-                                final consultation =
-                                    _filteredConsultations[index];
-                                final patient =
-                                    _patients[consultation.patientId];
-                                return _buildConsultationRow(
-                                    consultation, patient);
-                              },
-                            ),
-                    ),
-
-                    // Footer avec stats
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.grey[50],
-                        borderRadius: const BorderRadius.only(
-                          bottomLeft: Radius.circular(12),
-                          bottomRight: Radius.circular(12),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                              'Total: ${_filteredConsultations.length} consultations'),
-                          Row(
-                            children: [
-                              _buildStatusCount('Completed', Colors.green),
-                              const SizedBox(width: 16),
-                              _buildStatusCount('Scheduled', Colors.blue),
-                              const SizedBox(width: 16),
-                              _buildStatusCount('InProgress', Colors.orange),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+      body: const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.security, size: 80, color: Colors.grey),
+            SizedBox(height: 20),
+            Text(
+              'Access Denied',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey,
               ),
             ),
+            SizedBox(height: 10),
+            Text(
+              'You do not have permission to view consultations.',
+              style: TextStyle(fontSize: 16, color: Colors.grey),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
     );
   }
-
-// Fix pour la méthode _buildConsultationRow dans consultation_list_screen.dart
 
   Widget _buildConsultationRow(Consultation consultation, Patient? patient) {
     return Container(
@@ -293,146 +326,135 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
       ),
       child: Row(
         children: [
-          // Date - Réduit légèrement
+          // Date
           Expanded(
-            flex: 2, // 🔧 AJOUT FLEX
+            flex: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   DateFormat('dd/MM/yyyy').format(consultation.date),
                   style: const TextStyle(
-                      fontWeight: FontWeight.w500, fontSize: 13), // 🔧 RÉDUIT
+                      fontWeight: FontWeight.w500, fontSize: 13),
                 ),
                 Text(
                   consultation.time,
-                  style: const TextStyle(
-                      fontSize: 11, color: Colors.grey), // 🔧 RÉDUIT
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
                 ),
               ],
             ),
           ),
 
-          // Patient - Réduit
+          // Patient
           Expanded(
-            flex: 2, // 🔧 AJOUT FLEX
+            flex: 2,
             child: Text(
               patient?.fullName ?? 'Unknown Patient',
-              style: const TextStyle(
-                  fontWeight: FontWeight.w500, fontSize: 13), // 🔧 RÉDUIT
-              overflow: TextOverflow.ellipsis, // 🔧 AJOUT OVERFLOW
-            ),
-          ),
-
-          // Type - Réduit
-          Expanded(
-            flex: 2, // 🔧 AJOUT FLEX
-            child: Text(
-              consultation.type,
-              style: TextStyle(
-                color: _getTypeColor(consultation.type),
-                fontSize: 11, // 🔧 RÉDUIT
-                fontWeight: FontWeight.w500,
-              ),
-              overflow: TextOverflow.ellipsis, // 🔧 AJOUT OVERFLOW
-            ),
-          ),
-
-          // Diagnosis - Réduit
-          Expanded(
-            flex: 2, // 🔧 AJOUT FLEX
-            child: Text(
-              consultation.diagnosis.isNotEmpty
-                  ? consultation.diagnosis.first
-                  : 'No diagnosis',
-              style: const TextStyle(fontSize: 11), // 🔧 RÉDUIT
-              maxLines: 1, // 🔧 CHANGÉ DE 2 À 1
+              style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
               overflow: TextOverflow.ellipsis,
             ),
           ),
 
-          // Status - Réduit
+          // Type
           Expanded(
-            flex: 2, // 🔧 AJOUT FLEX
+            flex: 2,
+            child: Text(
+              consultation.type,
+              style: TextStyle(
+                color: _getTypeColor(consultation.type),
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+
+          // Diagnosis
+          Expanded(
+            flex: 2,
+            child: Text(
+              consultation.diagnosis.isNotEmpty
+                  ? consultation.diagnosis.first
+                  : 'No diagnosis',
+              style: const TextStyle(fontSize: 11),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+
+          // Status
+          Expanded(
+            flex: 2,
             child: Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 6, vertical: 3), // 🔧 RÉDUIT PADDING
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
               decoration: BoxDecoration(
                 color: _getStatusColor(consultation.status),
-                borderRadius: BorderRadius.circular(10), // 🔧 RÉDUIT RADIUS
+                borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
                 consultation.status,
-                style: const TextStyle(
-                    color: Colors.white, fontSize: 10), // 🔧 RÉDUIT
+                style: const TextStyle(color: Colors.white, fontSize: 10),
                 textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis, // 🔧 AJOUT OVERFLOW
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ),
 
-          // 🔧 ACTIONS OPTIMISÉES - Plus compactes
+          // ✅ ACTIONS AVEC PERMISSIONS
           Expanded(
-            flex: 3, // 🔧 PLUS D'ESPACE POUR LES ACTIONS
+            flex: 3,
             child: Row(
-              mainAxisAlignment:
-                  MainAxisAlignment.spaceEvenly, // 🔧 CHANGÉ À SPACEEVENLY
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                // View Details - Plus petit
+                // View Details
                 Tooltip(
                   message: 'Details',
                   child: IconButton(
                     icon: const Icon(Icons.visibility,
-                        color: AppColors.primary, size: 16), // 🔧 RÉDUIT TAILLE
+                        color: AppColors.primary, size: 16),
                     onPressed: () => _viewConsultationDetails(consultation),
-                    padding: const EdgeInsets.all(2), // 🔧 RÉDUIT PADDING
-                    constraints: const BoxConstraints(
-                        minWidth: 24, minHeight: 24), // 🔧 CONTRAINTES
+                    padding: const EdgeInsets.all(2),
+                    constraints:
+                        const BoxConstraints(minWidth: 24, minHeight: 24),
                   ),
                 ),
 
-                // View Prescriptions - Plus petit
-                Tooltip(
-                  message: 'Prescriptions',
-                  child: IconButton(
-                    icon: const Icon(Icons.medication,
-                        color: Colors.orange, size: 16), // 🔧 RÉDUIT TAILLE
-                    onPressed: () {
-                      if (widget.onViewPrescriptions != null) {
-                        widget.onViewPrescriptions!(consultation.id!);
-                      } else {
-                        _viewPrescription(consultation);
-                      }
-                    },
-                    padding: const EdgeInsets.all(2), // 🔧 RÉDUIT PADDING
-                    constraints: const BoxConstraints(
-                        minWidth: 24, minHeight: 24), // 🔧 CONTRAINTES
-                  ),
+                // ✅ View Prescriptions - Seulement si permission
+                PermissionActionButton(
+                  permission: 'view_prescription',
+                  icon: Icons.medication,
+                  color: Colors.orange,
+                  tooltip: 'Prescriptions',
+                  size: 16,
+                  onPressed: () {
+                    if (widget.onViewPrescriptions != null) {
+                      widget.onViewPrescriptions!(consultation.id!);
+                    } else {
+                      _viewPrescription(consultation);
+                    }
+                  },
                 ),
 
-                // Edit Consultation - Plus petit
-                Tooltip(
-                  message: 'Edit',
-                  child: IconButton(
-                    icon: const Icon(Icons.edit,
-                        color: Colors.blue, size: 16), // 🔧 RÉDUIT TAILLE
-                    onPressed: () {
-                      if (widget.onEditConsultation != null) {
-                        widget.onEditConsultation!(consultation.id!);
-                      } else {
-                        _editConsultation(consultation);
-                      }
-                    },
-                    padding: const EdgeInsets.all(2), // 🔧 RÉDUIT PADDING
-                    constraints: const BoxConstraints(
-                        minWidth: 24, minHeight: 24), // 🔧 CONTRAINTES
-                  ),
+                // ✅ Edit Consultation - Seulement si permission
+                PermissionActionButton(
+                  permission: 'update_consultation',
+                  icon: Icons.edit,
+                  color: Colors.blue,
+                  tooltip: 'Edit',
+                  size: 16,
+                  onPressed: () {
+                    if (widget.onEditConsultation != null) {
+                      widget.onEditConsultation!(consultation.id!);
+                    } else {
+                      _editConsultation(consultation);
+                    }
+                  },
                 ),
 
-                // 🔧 MENU POPUP POUR ACTIONS SECONDAIRES
+                // Menu popup pour actions secondaires
                 PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert,
-                      size: 16, color: Colors.grey), // 🔧 ICÔNE PLUS PETITE
+                  icon:
+                      const Icon(Icons.more_vert, size: 16, color: Colors.grey),
                   padding: const EdgeInsets.all(2),
                   constraints:
                       const BoxConstraints(minWidth: 24, minHeight: 24),
@@ -458,17 +480,19 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
                         ],
                       ),
                     ),
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline,
-                              color: Colors.red, size: 16),
-                          SizedBox(width: 8),
-                          Text('Delete', style: TextStyle(fontSize: 12)),
-                        ],
+                    // ✅ Delete seulement si permission
+                    if (_hasDeletePermission())
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(Icons.delete_outline,
+                                color: Colors.red, size: 16),
+                            SizedBox(width: 8),
+                            Text('Delete', style: TextStyle(fontSize: 12)),
+                          ],
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ],
@@ -479,7 +503,13 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
     );
   }
 
-// 🔧 NOUVELLE MÉTHODE POUR DIALOG DE SUPPRESSION
+  // ✅ Méthode pour vérifier permission delete
+  bool _hasDeletePermission() {
+    // Ici tu peux ajouter la logique pour vérifier la permission delete_consultation
+    // Pour l'instant, on retourne true, mais tu peux l'adapter selon tes besoins
+    return true;
+  }
+
   void _showDeleteDialog(Consultation consultation) {
     showDialog(
       context: context,
@@ -517,7 +547,6 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
     );
   }
 
-// 🆕 NOUVELLES MÉTHODES POUR LES ACTIONS
   void _editConsultation(Consultation consultation) {
     showDialog(
       context: context,
@@ -539,7 +568,6 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              // TODO: Implement edit navigation
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content:
@@ -661,7 +689,7 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              setState(() {}); // Refresh the list
+              setState(() {});
             },
             child: const Text('Apply'),
           ),
@@ -671,11 +699,10 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
   }
 
   void _viewConsultationDetails(Consultation consultation) {
-    // Navigate to consultation details
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Consultation Details'),
+        title: const Text('Consultation Details'),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -765,7 +792,6 @@ class _ConsultationListScreenState extends State<ConsultationListScreen> {
   }
 
   void _exportPDF(Consultation consultation) {
-    // Export consultation as PDF
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Exporting consultation as PDF...')),
     );

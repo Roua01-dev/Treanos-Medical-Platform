@@ -1,10 +1,12 @@
-// lib/features/auth/services/auth_api_service.dart
+// lib/features/auth/services/auth_api_service.dart - VERSION CORRIGÉE
 import 'dart:convert';
+import 'package:frontend/features/auth/models/forgot_password_request.dart';
+import 'package:frontend/features/auth/models/login_response.dart';
+import 'package:frontend/features/auth/models/two_factor_request.dart';
 import 'package:http/http.dart' as http;
 import 'package:frontend/core/services/api_service.dart';
 import 'package:frontend/core/models/api_response.dart';
 import 'package:frontend/features/auth/models/login_request.dart';
-import 'package:frontend/features/auth/models/login_response.dart';
 
 class AuthApiService {
   final ApiService _apiService = ApiService();
@@ -18,8 +20,6 @@ class AuthApiService {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final loginResponse = LoginResponse.fromJson(data);
-        // return ApiResponse.success(loginResponse,
-        //     statusCode: response.statusCode);
         return ApiResponse.success(loginResponse);
       } else {
         final errorData = jsonDecode(response.body);

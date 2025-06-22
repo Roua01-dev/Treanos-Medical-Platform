@@ -1,4 +1,4 @@
-// lib/features/auth/widgets/auth_card.dart
+// lib/features/auth/widgets/auth_card.dart - VERSION AVEC NAVIGATION IMMÉDIATE 2FA
 import 'package:flutter/material.dart';
 import 'package:frontend/core/models/user.dart';
 import 'package:provider/provider.dart';
@@ -8,11 +8,11 @@ import 'package:frontend/features/auth/providers/auth_provider.dart';
 import 'package:frontend/features/auth/screens/two_factor_screen.dart';
 import 'package:frontend/features/auth/widgets/custom_text_field.dart';
 import 'package:frontend/features/auth/screens/forgot_password_screen.dart';
-import 'package:frontend/features/dashboard/screens/dashbaord_screen.dart';
 
 class AuthCard extends StatefulWidget {
-  final Function(User) onLoginSuccess;
-  const AuthCard({super.key, required this.onLoginSuccess});
+  final Function(User)? onLoginSuccess;
+
+  const AuthCard({super.key, this.onLoginSuccess});
 
   @override
   State<AuthCard> createState() => _AuthCardState();
@@ -22,6 +22,34 @@ class _AuthCardState extends State<AuthCard> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  AuthStatus? _lastStatus; // ✅ AJOUTÉ: Pour tracker les changements de statut
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // ✅ AJOUTÉ: Détecter les changements de statut auth
+    final authProvider = Provider.of<AuthProvider>(context);
+    if (_lastStatus != authProvider.status) {
+      debugPrint('📊 Status changed: $_lastStatus → ${authProvider.status}');
+
+      if (authProvider.status == AuthStatus.twoFactorRequired &&
+          _lastStatus != AuthStatus.twoFactorRequired) {
+        debugPrint('📱 2FA detected in didChangeDependencies, navigating...');
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _navigateToTwoFactor(authProvider);
+          }
+        });
+      }
+
+      _lastStatus = authProvider.status;
+    }
+  }
 
   @override
   void dispose() {
@@ -35,14 +63,31 @@ class _AuthCardState extends State<AuthCard> {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final cleanedPassword = _passwordController.text.trim();
 
+      debugPrint('🔐 Starting login process...');
+
       final success = await authProvider.login(
         _emailController.text.trim(),
         cleanedPassword,
       );
 
-      if (success && mounted) {
-        // Toujours rediriger vers 2FA même si tokens reçus
-        _navigateToTwoFactor(authProvider);
+      if (mounted) {
+        debugPrint('🔍 Login completed, success: $success');
+        debugPrint('🔍 Current auth status: ${authProvider.status}');
+
+        // ✅ NAVIGATION IMMÉDIATE: Peu importe success, vérifier le statut
+        if (authProvider.status == AuthStatus.twoFactorRequired) {
+          debugPrint('📱 2FA required detected - navigating immediately');
+          _navigateToTwoFactor(authProvider);
+        } else if (authProvider.status == AuthStatus.authenticated) {
+          debugPrint('✅ Direct authentication successful');
+          if (authProvider.user != null) {
+            widget.onLoginSuccess?.call(authProvider.user!);
+          }
+        } else if (authProvider.status == AuthStatus.error) {
+          debugPrint('❌ Login failed with error: ${authProvider.errorMessage}');
+        } else {
+          debugPrint('⚠️ Unexpected status: ${authProvider.status}');
+        }
       }
     }
   }
@@ -66,20 +111,47 @@ class _AuthCardState extends State<AuthCard> {
   }
 
   void _navigateToTwoFactor(AuthProvider authProvider) {
+    debugPrint('📱 Navigating to 2FA screen...');
+    debugPrint('📱 Email: ${authProvider.tempUserEmail}');
+    debugPrint('📱 UserId: ${authProvider.tempUserId}');
+
+    // ✅ Vérifier qu'on a les données nécessaires
+    final email = authProvider.tempUserEmail ?? _emailController.text.trim();
+    final userId = authProvider.tempUserId ?? '';
+
+    if (email.isEmpty || userId.isEmpty) {
+      debugPrint('❌ Missing 2FA data: email=$email, userId=$userId');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Error: Missing 2FA data. Please try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    // ✅ NAVIGATION IMMÉDIATE vers TwoFactorScreen
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => TwoFactorAuthScreen(
-          email: authProvider.tempUserEmail ?? _emailController.text,
-          userId: authProvider.tempUserId ?? '',
+          email: email,
+          userId: userId,
           onSuccess: () {
+            debugPrint('✅ 2FA verification completed successfully');
             if (authProvider.user != null) {
-              widget.onLoginSuccess(authProvider.user!);
+              widget.onLoginSuccess?.call(authProvider.user!);
             }
           },
         ),
       ),
-    );
+    ).then((_) {
+      // ✅ Quand on revient de l'écran 2FA, réinitialiser le statut si nécessaire
+      if (authProvider.status == AuthStatus.twoFactorRequired) {
+        debugPrint('🔄 Returned from 2FA screen, clearing 2FA status');
+        // Note: On ne force pas le changement de statut ici pour éviter les conflits
+      }
+    });
   }
 
   @override

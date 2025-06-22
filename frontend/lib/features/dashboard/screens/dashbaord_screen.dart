@@ -1,7 +1,9 @@
-// lib/features/dashboard/screens/dashboard_screen.dart - FIXED VERSION
+// lib/features/dashboard/screens/dashboard_screen.dart - VERSION CORRIGÉE AVEC PERMISSIONS ET BREADCRUMB AMÉLIORÉ
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/colors.dart';
 import 'package:frontend/core/models/user.dart';
+import 'package:frontend/core/services/session_manager.dart';
+import 'package:frontend/shared/widgets/permission_widget.dart';
 import 'package:frontend/features/auth/screens/account_information_screen.dart';
 import 'package:frontend/features/auth/screens/add_user_screen.dart';
 import 'package:frontend/features/auth/screens/roles_list_screen.dart';
@@ -19,7 +21,7 @@ import 'package:frontend/features/consultation/screens/new_consultation_screen.d
 import 'package:frontend/features/prescription/screens/add_medication_screen.dart';
 import 'package:frontend/features/prescription/screens/medicationList._screen.dart';
 import 'package:frontend/features/prescription/screens/auto_prescription_screen.dart';
-import 'package:frontend/features/prescription/screens/prescription_form_screen.dart'; // 🆕 IMPORT AJOUTÉ
+import 'package:frontend/features/prescription/screens/prescription_form_screen.dart';
 import 'package:frontend/shared/widgets/sidebar_menu.dart';
 import 'package:frontend/shared/widgets/top_app_bar.dart';
 import 'package:frontend/features/dashboard/widgets/dashboard_content.dart';
@@ -48,6 +50,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String? _selectedPatientId;
   String? _selectedConsultationId;
   String? _selectedPrescriptionId;
+  // 🆕 Ajouter une variable pour tracker le contexte actuel
+  String _currentContext = 'Dashboard';
+
+  final SessionManager _sessionManager = SessionManager();
 
   @override
   void initState() {
@@ -55,7 +61,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _currentUser = widget.user;
     _currentContent = DashboardContent(
       user: currentUser,
-      onNavigate: _handleDashboardNavigation, // ✅ PASS NAVIGATION CALLBACK
+      onNavigate: _handleDashboardNavigation,
     );
   }
 
@@ -68,32 +74,55 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     switch (action) {
       case "view_profile":
-        setState(() => _currentContent = PatientProfileScreen(
-              patientId: patientId,
-              onBack: () => _showPatientList(),
-              onNewConsultation: () => _showNewConsultationWithSteps(
-                patientId: patientId,
-                navigationContext: NavigationContext.fromPatientProfile,
-              ),
-              onViewConsultations: () => _showPatientConsultations(patientId),
-            ));
+        if (!SessionPermissions(_sessionManager).canViewPatients) {
+          _showPermissionError('view patient profiles');
+          return;
+        }
+        setState(() {
+          _currentContext = 'PatientProfile';
+          _currentContent = PatientProfileScreen(
+            patientId: patientId,
+            onBack: () => _showPatientList(),
+            onNewConsultation: SessionPermissions(_sessionManager)
+                    .canCreateConsultation
+                ? () => _showNewConsultationWithSteps(
+                      patientId: patientId,
+                      navigationContext: NavigationContext.fromPatientProfile,
+                    )
+                : () => _showPermissionError('create consultations'),
+            onViewConsultations:
+                SessionPermissions(_sessionManager).canViewConsultations
+                    ? () => _showPatientConsultations(patientId)
+                    : () => _showPermissionError('view consultations'),
+            onEditPrescription: (prescriptionId) => _showEditPrescriptionForm(
+                _selectedConsultationId!, prescriptionId),
+          );
+        });
         break;
-      case "new_consultation":
-        _showNewConsultationWithSteps(
-          patientId: patientId,
-          navigationContext: NavigationContext.fromPatientList,
-        );
-        break;
+
       case "view_consultations":
+        if (!SessionPermissions(_sessionManager).canViewConsultations) {
+          _showPermissionError('view consultations');
+          return;
+        }
         _showPatientConsultations(patientId);
         break;
-      case "edit":
-        _showEditPatient(patientId);
-        break;
-      case "delete":
-        _showDeletePatientConfirmation(patientId);
-        break;
     }
+  }
+
+  void _showPermissionError(String action) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('You do not have permission to $action'),
+        backgroundColor: Colors.red,
+        duration: const Duration(seconds: 3),
+        action: SnackBarAction(
+          label: 'Dismiss',
+          textColor: Colors.white,
+          onPressed: () {},
+        ),
+      ),
+    );
   }
 
   void _showNewConsultationWithSteps({
@@ -101,6 +130,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     NavigationContext navigationContext =
         NavigationContext.fromConsultationList,
   }) {
+    if (!SessionPermissions(_sessionManager).canCreateConsultation) {
+      _showPermissionError('create consultations');
+      return;
+    }
+
     VoidCallback getBackFunction() {
       switch (navigationContext) {
         case NavigationContext.fromPatientList:
@@ -113,6 +147,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     setState(() {
+      _currentContext = 'NewConsultationSteps';
       _currentContent = AddConsultationWithStepsScreen(
         patientId: patientId,
         onBack: getBackFunction(),
@@ -125,10 +160,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 🆕 NOUVELLE MÉTHODE: Voir les prescriptions d'une consultation
   void _showConsultationPrescriptions(String consultationId) {
+    if (!SessionPermissions(_sessionManager).canViewPrescriptions) {
+      _showPermissionError('view prescriptions');
+      return;
+    }
+
     setState(() {
       _selectedConsultationId = consultationId;
+      _currentContext = 'ConsultationPrescriptions';
       _currentContent = ConsultationPrescriptionsScreen(
         consultationId: consultationId,
         onBack: () => _showConsultationList(),
@@ -137,16 +177,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 🆕 NOUVELLE MÉTHODE: Formulaire de nouvelle prescription - FIXED
   void _showNewPrescriptionForm(String consultationId) {
+    if (!SessionPermissions(_sessionManager).canCreatePrescription) {
+      _showPermissionError('create prescriptions');
+      return;
+    }
+
     setState(() {
       _selectedConsultationId = consultationId;
+      _currentContext = 'PrescriptionForm';
       _currentContent = PrescriptionFormScreen(
-        // 🆕 MAINTENANT DÉFINI
         consultationId: consultationId,
         onBack: () => _showConsultationPrescriptions(consultationId),
         onSaved: (prescriptionId) {
-          // Retour à la liste des prescriptions avec message de succès
           _showConsultationPrescriptions(consultationId);
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -160,12 +203,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 🆕 NOUVELLE MÉTHODE: Éditer une prescription
   void _showEditPrescriptionForm(String consultationId, String prescriptionId) {
+    if (!SessionPermissions(_sessionManager).canUpdatePrescription) {
+      _showPermissionError('edit prescriptions');
+      return;
+    }
+
     setState(() {
+      _currentContext = 'EditPrescription';
       _currentContent = PrescriptionFormScreen(
         consultationId: consultationId,
-        prescriptionId: prescriptionId, // Mode édition
+        prescriptionId: prescriptionId,
         onBack: () => _showConsultationPrescriptions(consultationId),
         onSaved: (savedPrescriptionId) {
           _showConsultationPrescriptions(consultationId);
@@ -180,9 +228,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 🆕 NOUVELLE MÉTHODE: Éditer une consultation
   void _showEditConsultation(String consultationId) {
+    if (!SessionPermissions(_sessionManager).canUpdateConsultation) {
+      _showPermissionError('edit consultations');
+      return;
+    }
+
     setState(() {
+      _currentContext = 'EditConsultation';
       _currentContent = EditConsultationScreen(
         consultationId: consultationId,
         onBack: () => _showConsultationList(),
@@ -199,9 +252,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 📋 NAVIGATION VERS PATIENT LIST
   void _showPatientList() {
+    if (!SessionPermissions(_sessionManager).canViewPatients) {
+      setState(() {
+        _currentContext = 'NoPermission';
+        _currentContent = _buildNoPermissionScreen(
+          'Patient List',
+          'view patients',
+          icon: Icons.people_outline,
+        );
+      });
+      return;
+    }
+
     setState(() {
+      _currentContext = 'PatientList';
       _currentContent = PatientListScreen(
         onAddPatientPressed: _showAddPatientForm,
         onPatientAction: _handlePatientAction,
@@ -209,9 +274,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // ➕ FORMULAIRE AJOUT PATIENT
   void _showAddPatientForm() {
+    if (!(SessionPermissions(_sessionManager).canCreatePatient)) {
+      _showPermissionError('create patients');
+      return;
+    }
+
     setState(() {
+      _currentContext = 'AddPatient';
       _currentContent = AddPatientScreen(
         onBack: _showPatientList,
         onPatientCreated: (patientId, consultationId) {
@@ -223,13 +293,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 📅 NOUVELLE CONSULTATION - AVEC CONTEXTE
   void _showNewConsultation({
     String? patientId,
     NavigationContext navigationContext =
         NavigationContext.fromConsultationList,
   }) {
-    // Redirect to new steps version
     _showNewConsultationWithSteps(
       patientId: patientId,
       navigationContext: navigationContext,
@@ -237,7 +305,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _showPatientConsultations(String patientId) {
+    if (!SessionPermissions(_sessionManager).canViewConsultations) {
+      _showPermissionError('view patient consultations');
+      return;
+    }
+
     setState(() {
+      _currentContext = 'PatientConsultations';
       _currentContent = PatientConsultationsScreen(
         patientId: patientId,
         onBack: _showPatientList,
@@ -249,9 +323,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 📝 LISTE DES CONSULTATIONS
   void _showConsultationList() {
+    if (!(SessionPermissions(_sessionManager).canViewConsultations)) {
+      setState(() {
+        _currentContext = 'NoPermission';
+        _currentContent = _buildNoPermissionScreen(
+          'Consultation List',
+          'view consultations',
+          icon: Icons.event_note_outlined,
+        );
+      });
+      return;
+    }
+
     setState(() {
+      _currentContext = 'ConsultationList';
       _currentContent = ConsultationListScreen(
         onAddConsultationPressed: () => _showNewConsultationWithSteps(
           navigationContext: NavigationContext.fromConsultationList,
@@ -264,10 +350,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 💊 PRESCRIPTION AUTOMATIQUE
   void _showAutoPrescription() {
+    if (!SessionPermissions(_sessionManager).canCreatePrescription) {
+      _showPermissionError('create prescriptions');
+      return;
+    }
+
     if (_selectedPatientId != null && _selectedConsultationId != null) {
       setState(() {
+        _currentContext = 'AutoPrescription';
         _currentContent = AutoPrescriptionScreen(
           patientId: _selectedPatientId!,
           consultationId: _selectedConsultationId!,
@@ -315,36 +406,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
             },
             child: const Text('Consultations List'),
           ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              if (_selectedPatientId != null) {
-                _handlePatientAction(_selectedPatientId!, "view_profile");
-              }
-            },
-            child: const Text('Patient Profile'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              if (_selectedConsultationId != null) {
-                _showConsultationPrescriptions(_selectedConsultationId!);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
+          if (SessionPermissions(_sessionManager).canViewPatients)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                if (_selectedPatientId != null) {
+                  _handlePatientAction(_selectedPatientId!, "view_profile");
+                }
+              },
+              child: const Text('Patient Profile'),
             ),
-            child: const Text('View Prescription',
-                style: TextStyle(color: Colors.white)),
-          ),
+          if (SessionPermissions(_sessionManager).canViewPrescriptions)
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(context);
+                if (_selectedConsultationId != null) {
+                  _showConsultationPrescriptions(_selectedConsultationId!);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+              ),
+              child: const Text('View Prescription',
+                  style: TextStyle(color: Colors.white)),
+            ),
         ],
       ),
     );
   }
 
-  // ✏️ MODIFIER PATIENT
   void _showEditPatient(String patientId) {
     setState(() {
+      _currentContext = 'EditPatient';
       _currentContent = AddPatientScreen(
         patientId: patientId,
         onBack: _showPatientList,
@@ -353,7 +446,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 🗑️ CONFIRMATION SUPPRESSION
   void _showDeletePatientConfirmation(String patientId) {
     showDialog(
       context: context,
@@ -384,9 +476,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // 💊 GESTION MÉDICAMENTS
   void _showMedicationList() {
+    if (!SessionPermissions(_sessionManager).canViewMedications) {
+      setState(() {
+        _currentContext = 'NoPermission';
+        _currentContent = _buildNoPermissionScreen(
+          'Medication List',
+          'view medications',
+          icon: Icons.medication_outlined,
+        );
+      });
+      return;
+    }
+
     setState(() {
+      _currentContext = 'MedicationList';
       _currentContent = MedicationListScreen(
         onAddMedicationPressed: _showAddMedicationForm,
       );
@@ -394,7 +498,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _showAddMedicationForm() {
+    if (!(SessionPermissions(_sessionManager).canCreateMedication)) {
+      _showPermissionError('create medications');
+      return;
+    }
+
     setState(() {
+      _currentContext = 'AddMedication';
       _currentContent = MedicationForm(
         onBack: _showMedicationList,
         onCancel: _showMedicationList,
@@ -402,9 +512,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 👥 GESTION UTILISATEURS
   void _showUsersList() {
+    if (!_sessionManager.canViewUsers) {
+      setState(() {
+        _currentContext = 'NoPermission';
+        _currentContent = _buildNoPermissionScreen(
+          'Users List',
+          'view users',
+          icon: Icons.people_outline,
+        );
+      });
+      return;
+    }
+
     setState(() {
+      _currentContext = 'UsersList';
       _currentContent = UsersListScreen(
         onAddUserPressed: _showAddUserForm,
       );
@@ -412,7 +534,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _showAddUserForm() {
+    if (!_sessionManager.canCreateUser) {
+      _showPermissionError('create users');
+      return;
+    }
+
     setState(() {
+      _currentContext = 'AddUser';
       _currentContent = AddUserForm(
         onBack: _showUsersList,
         onSave: (newUser) => _showUsersList(),
@@ -420,7 +548,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  // 🔧 MISE À JOUR COMPTE
   Future<void> _handleAccountUpdate(Map<String, dynamic> updateData) async {
     try {
       final userProvider = Provider.of<UserProvider>(context, listen: false);
@@ -468,29 +595,66 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  // 🆕 NOUVELLE MÉTHODE: Breadcrumb navigation
+  // 🆕 MÉTHODE AMÉLIORÉE POUR GÉRER LES BREADCRUMBS
   List<String> _getBreadcrumb() {
-    if (_currentContent is AddConsultationWithStepsScreen) {
-      return ['Dashboard', 'Consultations', 'New (Steps)'];
-    } else if (_currentContent is ConsultationPrescriptionsScreen) {
-      return ['Dashboard', 'Consultations', 'Prescriptions'];
-    } else if (_currentContent is PrescriptionFormScreen) {
-      return ['Dashboard', 'Consultations', 'Prescriptions', 'Form'];
-    } else if (_currentContent is EditConsultationScreen) {
-      return ['Dashboard', 'Consultations', 'Edit'];
-    } else if (_currentContent is PatientProfileScreen) {
-      return ['Dashboard', 'Patients', 'Profile'];
-    } else if (_currentContent is NewConsultationScreen) {
-      return ['Dashboard', 'Consultations', 'New'];
-    } else if (_currentContent is ConsultationListScreen) {
-      return ['Dashboard', 'Consultations'];
-    } else if (_currentContent is PatientListScreen) {
-      return ['Dashboard', 'Patients'];
+    switch (_currentContext) {
+      // Patient-related pages
+      case 'PatientList':
+        return ['Dashboard', 'Patient'];
+      case 'AddPatient':
+        return ['Dashboard', 'Patient', 'Add'];
+      case 'EditPatient':
+        return ['Dashboard', 'Patient', 'Edit'];
+      case 'PatientProfile':
+        return ['Dashboard', 'Patient', 'Profile'];
+      case 'PatientConsultations':
+        return ['Dashboard', 'Patient', 'Consultations'];
+
+      // Consultation-related pages
+      case 'ConsultationList':
+        return ['Dashboard', 'Consultation'];
+      case 'NewConsultationSteps':
+        return ['Dashboard', 'Consultation', 'New (Steps)'];
+      case 'EditConsultation':
+        return ['Dashboard', 'Consultation', 'Edit'];
+      case 'AutoPrescription':
+        return ['Dashboard', 'Consultation', 'Auto Prescription'];
+
+      // Prescription-related pages
+      case 'ConsultationPrescriptions':
+        return ['Dashboard', 'Consultation', 'Prescriptions'];
+      case 'PrescriptionForm':
+        return ['Dashboard', 'Consultation', 'Prescriptions', 'Form'];
+      case 'EditPrescription':
+        return ['Dashboard', 'Consultation', 'Prescriptions', 'Edit'];
+
+      // Medication-related pages
+      case 'MedicationList':
+        return ['Dashboard', 'Medication'];
+      case 'AddMedication':
+        return ['Dashboard', 'Medication', 'Add'];
+
+      // User management pages
+      case 'UsersList':
+        return ['Dashboard', 'Users'];
+      case 'AddUser':
+        return ['Dashboard', 'Users', 'Add'];
+
+      // Account and settings pages
+      case 'AccountInformation':
+        return ['Dashboard', 'Account Information'];
+      case 'Roles':
+        return ['Dashboard', 'Roles'];
+      case 'SecurityPrivacy':
+        return ['Dashboard', 'Security & Privacy'];
+
+      // Default case
+      case 'Dashboard':
+      default:
+        return ['Dashboard'];
     }
-    return ['Dashboard'];
   }
 
-  // 🆕 NOUVELLE MÉTHODE: Widget breadcrumb
   Widget _buildBreadcrumb() {
     final breadcrumb = _getBreadcrumb();
 
@@ -526,15 +690,64 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // 🎯 GESTION NAVIGATION MENU
+  Widget _buildNoPermissionScreen(String feature, String permission,
+      {IconData? icon}) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon ?? Icons.security, size: 80, color: Colors.grey[400]),
+            const SizedBox(height: 20),
+            Text(
+              'Access Denied',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey[600],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'You do not have permission to $permission.',
+              style: TextStyle(fontSize: 16, color: Colors.grey[500]),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 30),
+            ElevatedButton.icon(
+              onPressed: () {
+                setState(() {
+                  _currentContext = 'Dashboard';
+                  _currentContent = DashboardContent(
+                    user: currentUser,
+                    onNavigate: _handleDashboardNavigation,
+                  );
+                });
+              },
+              icon: const Icon(Icons.dashboard),
+              label: const Text('Back to Dashboard'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _onMenuItemSelected(String menu) {
     setState(() {
       switch (menu) {
         case 'Dashboard':
+          _currentContext = 'Dashboard';
           _currentContent = DashboardContent(
             user: currentUser,
-            onNavigate:
-                _handleDashboardNavigation, // ✅ PASS NAVIGATION CALLBACK
+            onNavigate: _handleDashboardNavigation,
           );
           break;
         case 'Patient':
@@ -547,6 +760,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _showMedicationList();
           break;
         case 'Account Information':
+          _currentContext = 'AccountInformation';
           _currentContent = AccountInformationScreen(
             key: ValueKey('account_info_${currentUser.id}'),
             user: currentUser,
@@ -557,20 +771,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _showUsersList();
           break;
         case 'Roles':
-          _currentContent = const RolesScreen();
+          if (!_sessionManager.canViewRoles) {
+            _currentContext = 'NoPermission';
+            _currentContent = _buildNoPermissionScreen(
+              'Roles',
+              'view roles',
+              icon: Icons.admin_panel_settings,
+            );
+          } else {
+            _currentContext = 'Roles';
+            _currentContent = const RolesScreen();
+          }
           break;
         case 'Security & Privacy':
+          _currentContext = 'SecurityPrivacy';
           _currentContent = const SecurityPrivacyScreen();
           break;
         default:
+          _currentContext = 'ComingSoon';
           _currentContent = const Center(child: Text('Coming soon...'));
       }
     });
   }
 
   void _handleDashboardNavigation(String destination) {
-    debugPrint('🚀 Dashboard navigation requested: $destination');
-
     switch (destination.toLowerCase()) {
       case 'patient':
         _showPatientList();
@@ -582,7 +806,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _showMedicationList();
         break;
       default:
-        debugPrint('⚠️ Unknown navigation destination: $destination');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Opening $destination...'),
@@ -605,7 +828,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               child: Column(
                 children: [
                   const TopAppBar(),
-                  _buildBreadcrumb(), // 🆕 BREADCRUMB
+                  _buildBreadcrumb(),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.all(16.0),
@@ -623,8 +846,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
-    debugPrint(
-        '🔄 DashboardScreen disposed - Last state: Patient=$_selectedPatientId, Consultation=$_selectedConsultationId');
     super.dispose();
   }
 }

@@ -46,8 +46,6 @@ class Prescription {
         pdfPath: json['pdfPath'],
       );
     } catch (e) {
-      debugPrint('❌ Error parsing prescription: $e');
-      debugPrint('Raw JSON: $json');
       // Return a default prescription if parsing fails
       return Prescription(
         id: json['_id'] ?? json['id'] ?? 'unknown',
@@ -168,8 +166,7 @@ class PrescriptionInfo {
           parsedDate = DateTime.now();
         }
       } catch (e) {
-        debugPrint(
-            '⚠️ Error parsing date: ${json['date']}, using current date');
+  
         parsedDate = DateTime.now();
       }
 
@@ -183,7 +180,7 @@ class PrescriptionInfo {
       );
     } catch (e) {
       debugPrint('❌ Error parsing PrescriptionInfo: $e');
-      debugPrint('Raw JSON: $json');
+      
       // Return default values if parsing fails
       return PrescriptionInfo(
         type: 'Regular',

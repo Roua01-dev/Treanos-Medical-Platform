@@ -29,10 +29,8 @@ class PatientProvider with ChangeNotifier {
     try {
       _patients = await _patientService.getAllPatients();
       _error = null;
-      debugPrint('✅ Loaded ${_patients.length} patients');
     } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error loading patients: $e');
     } finally {
       _setLoading(false);
     }
@@ -45,12 +43,10 @@ class PatientProvider with ChangeNotifier {
       final newPatient = await _patientService.createPatient(patient);
       _patients.insert(0, newPatient); // Add to beginning of list
       _error = null;
-      debugPrint('✅ Patient created: ${newPatient.fullName}');
       notifyListeners();
       return true;
     } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error creating patient: $e');
       notifyListeners();
       return false;
     } finally {
@@ -74,12 +70,10 @@ class PatientProvider with ChangeNotifier {
       }
 
       _error = null;
-      debugPrint('✅ Patient updated: ${updatedPatient.fullName}');
       notifyListeners();
       return true;
     } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error updating patient: $e');
       notifyListeners();
       return false;
     } finally {
@@ -100,12 +94,10 @@ class PatientProvider with ChangeNotifier {
       }
 
       _error = null;
-      debugPrint('✅ Patient deleted: $id');
       notifyListeners();
       return true;
     } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error deleting patient: $e');
       notifyListeners();
       return false;
     } finally {
@@ -127,10 +119,8 @@ class PatientProvider with ChangeNotifier {
         email: email,
       );
       _error = null;
-      debugPrint('✅ Search returned ${_patients.length} patients');
     } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error searching patients: $e');
     } finally {
       _setLoading(false);
     }
@@ -150,10 +140,8 @@ class PatientProvider with ChangeNotifier {
         civilStatus: civilStatus,
       );
       _error = null;
-      debugPrint('✅ Filter returned ${_patients.length} patients');
     } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error filtering patients: $e');
     } finally {
       _setLoading(false);
     }
@@ -162,7 +150,6 @@ class PatientProvider with ChangeNotifier {
   // Select patient
   void selectPatient(Patient patient) {
     _selectedPatient = patient;
-    debugPrint('📌 Selected patient: ${patient.fullName}');
     notifyListeners();
   }
 
@@ -179,11 +166,9 @@ class PatientProvider with ChangeNotifier {
       _medicalHistories =
           await _patientService.getMedicalHistoryByPatientId(patientId);
       _error = null;
-      debugPrint(
-          '✅ Loaded ${_medicalHistories.length} medical history records');
+
     } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error loading medical history: $e');
     } finally {
       _setLoading(false);
     }
@@ -198,12 +183,10 @@ class PatientProvider with ChangeNotifier {
           await _patientService.addMedicalHistory(patientId, medicalHistory);
       _medicalHistories.insert(0, newHistory); // Add to beginning
       _error = null;
-      debugPrint('✅ Medical history added for patient: $patientId');
       notifyListeners();
       return true;
     } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error adding medical history: $e');
       notifyListeners();
       return false;
     } finally {
@@ -223,12 +206,10 @@ class PatientProvider with ChangeNotifier {
         _medicalHistories[index] = updatedHistory;
       }
       _error = null;
-      debugPrint('✅ Medical history updated: $id');
       notifyListeners();
       return true;
     } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error updating medical history: $e');
       notifyListeners();
       return false;
     } finally {
@@ -243,12 +224,10 @@ class PatientProvider with ChangeNotifier {
       await _patientService.deleteMedicalHistory(id);
       _medicalHistories.removeWhere((h) => h.id == id);
       _error = null;
-      debugPrint('✅ Medical history deleted: $id');
       notifyListeners();
       return true;
     } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error deleting medical history: $e');
       notifyListeners();
       return false;
     } finally {
@@ -261,10 +240,9 @@ class PatientProvider with ChangeNotifier {
     try {
       _currentMonthPatientCount =
           await _patientService.getCurrentMonthPatientCount();
-      debugPrint('✅ Current month patient count: $_currentMonthPatientCount');
       notifyListeners();
     } catch (e) {
-      debugPrint('❌ Error loading current month patient count: $e');
+      ('❌ Error loading current month patient count: $e');
     }
   }
 
@@ -282,11 +260,8 @@ class PatientProvider with ChangeNotifier {
         date: date,
       );
       _error = null;
-      debugPrint(
-          '✅ Medical history search returned ${_medicalHistories.length} records');
-    } catch (e) {
+         } catch (e) {
       _error = e.toString();
-      debugPrint('❌ Error searching medical history: $e');
     } finally {
       _setLoading(false);
     }

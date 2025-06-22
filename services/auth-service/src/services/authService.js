@@ -15,7 +15,7 @@ module.exports = {
   /**
    * User login - FIXED
    */
-  async login(email, password, req) {
+async login(email, password, req) {
     try {
       // Input validation
       if (!email || !password) {
@@ -25,7 +25,7 @@ module.exports = {
 
       console.log("Login attempt for:", email);
 
-      // FIXED: Find user and populate role properly
+      // Find user and populate role
       const user = await User.findOne({ email }).populate("role");
       
       if (!user || !user.active) {
@@ -33,7 +33,6 @@ module.exports = {
         throw new Error("Invalid credentials");
       }
 
-      // FIXED: Check if role exists and is populated
       if (!user.role) {
         console.error("User found but role is null:", user._id);
         await logger.auth("LOGIN_FAILED", user._id, "User has no role assigned", req);
@@ -55,79 +54,46 @@ module.exports = {
       // Log login attempt
       await logger.auth("LOGIN_ATTEMPT", user._id, "Login attempt", req);
 
-      // Handle 2FA if enabled
-      if (user.twoFactorEnabled) {
-        const code = crypto.randomInt(100000, 999999).toString();
-        user.twoFactorCode = code;
-        user.twoFactorExpires = new Date(Date.now() + 600000); // 10 minutes
-        await user.save();
-
-        await emailUtil.sendTemplatedEmail(email, "twoFactorCode", code);
-        await logger.auth("2FA_SENT", user._id, "2FA code sent", req);
-
-        return { twoFactorRequired: true, userId: user._id };
-      }
-
-      // Update last login time
-      user.lastLogin = new Date();
+      // ✅ FORCER 2FA TOUJOURS (pour les tests)
+      console.log("🔍 2FA Configuration:");
+      console.log("   - User 2FA enabled:", user.twoFactorEnabled);
+      console.log("   - FORCING 2FA FOR ALL USERS (test mode)");
+      
+      // ✅ IMPORTANT: TOUJOURS retourner twoFactorRequired=true
+      console.log("📱 2FA REQUIRED - Generating and sending code");
+      
+      // Generate 2FA code
+      const code = crypto.randomInt(100000, 999999).toString();
+      user.twoFactorCode = code;
+      user.twoFactorExpires = new Date(Date.now() + 600000); // 10 minutes
       await user.save();
 
-      // FIXED: Generate tokens with consistent payload structure
-      const tokenPayload = {
-        id: user._id,
-        userId: user._id,
-        email: user.email,
-        role: user.role.name, // FIXED: Make sure role.name exists
-        permissions: user.role.permissions || [], // FIXED: Handle undefined permissions
-        iat: Math.floor(Date.now() / 1000)
-      };
-
-      const accessToken = jwtUtil.generateAccessToken(tokenPayload);
-      const refreshToken = jwtUtil.generateRefreshToken(user._id);
-
-      // Generate service token
-      const serviceToken = jwtUtil.generateServiceToken({
-        id: user._id,
-        userId: user._id,
-        email: user.email,
-        role: user.role.name,
-        permissions: user.role.permissions || [],
-        service: 'auth-service',
-        timestamp: new Date().toISOString()
-      });
-
-      // Log successful login
-      await logger.auth("LOGIN", user._id, "Successful login", req);
-
-      // FIXED: Send to RabbitMQ with error handling
+      // Send 2FA code via email
       try {
-        await rabbitmq.sendMessage("auth-tokens", {
-          type: "token.issued",
-          token: serviceToken,
-          userId: user._id.toString(),
-          userRole: user.role.name,
-          userPermissions: user.role.permissions || [],
-          action: "login",
-          timestamp: new Date().toISOString()
-        });
-        console.log("Token sent to RabbitMQ successfully");
-      } catch (mqError) {
-        console.error("Failed to send token to RabbitMQ:", mqError.message);
-        // Don't fail the login if RabbitMQ fails
+        await emailUtil.sendTemplatedEmail(email, "twoFactorCode", code);
+        console.log("✅ 2FA code sent successfully to:", email);
+        console.log("📧 CODE FOR TESTING:", code); // ✅ Pour débugger
+      } catch (emailError) {
+        console.error("❌ Failed to send 2FA email:", emailError);
+        throw new Error("Failed to send verification code. Please try again.");
       }
 
-      return {
-        accessToken,
-        refreshToken,
-        serviceToken,
-        user: user.toJSON(),
-        expiresIn: 900,
+      await logger.auth("2FA_SENT", user._id, "2FA code sent", req);
+
+      // ✅ RETOURNER SEULEMENT twoFactorRequired, PAS DE TOKENS
+      console.log("📱 Returning 2FA required response (NO TOKENS)");
+      return { 
+        twoFactorRequired: true, 
+        userId: user._id,
+        message: "2FA verification code sent to your email"
       };
+
     } catch (error) {
       console.error("Login error:", error);
       throw error;
     }
   },
+
 
   /**
    * User registration - FIXED
@@ -219,9 +185,10 @@ module.exports = {
   /**
    * Verify 2FA - FIXED
    */
-  async verify2FA(userId, code, req) {
+ async verify2FA(userId, code, req) {
     try {
-      // FIXED: Find user with populated role
+      console.log("🔢 Verifying 2FA for user:", userId, "with code:", code);
+      
       const user = await User.findOne({
         _id: userId,
         twoFactorCode: code,
@@ -229,14 +196,16 @@ module.exports = {
       }).populate("role");
 
       if (!user) {
+        console.log("❌ Invalid 2FA code or expired");
         await logger.auth("2FA_FAILED", userId, "Invalid 2FA code", req);
         throw new Error("Invalid or expired code");
       }
 
-      // FIXED: Check if role exists
       if (!user.role) {
         throw new Error("User account configuration error - no role assigned");
       }
+
+      console.log("✅ 2FA code verified successfully");
 
       // Clear 2FA code
       user.twoFactorCode = undefined;
@@ -257,7 +226,6 @@ module.exports = {
       const accessToken = jwtUtil.generateAccessToken(tokenPayload);
       const refreshToken = jwtUtil.generateRefreshToken(user._id);
 
-      // Generate service token
       const serviceToken = jwtUtil.generateServiceToken({
         id: user._id,
         userId: user._id,
@@ -270,7 +238,7 @@ module.exports = {
 
       await logger.auth("2FA_VERIFIED", user._id, "2FA verified, login successful", req);
 
-      // Send to RabbitMQ with error handling
+      // Send to RabbitMQ
       try {
         await rabbitmq.sendMessage("auth-tokens", {
           type: "token.issued",
@@ -285,6 +253,7 @@ module.exports = {
         console.error("Failed to send token to RabbitMQ:", mqError.message);
       }
 
+      console.log("✅ 2FA verification complete - returning tokens");
       return {
         accessToken,
         refreshToken,
@@ -297,6 +266,7 @@ module.exports = {
       throw error;
     }
   },
+  
 
   /**
    * Refresh token - FIXED

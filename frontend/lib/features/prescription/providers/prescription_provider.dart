@@ -23,11 +23,9 @@ class PrescriptionProvider with ChangeNotifier {
 
     try {
       _prescriptions = await _prescriptionService.getAllPrescriptions();
-      debugPrint('✅ Loaded ${_prescriptions.length} prescriptions');
       notifyListeners();
     } catch (e) {
       _setError('Failed to load prescriptions: $e');
-      debugPrint('❌ Error loading prescriptions: $e');
     } finally {
       _setLoading(false);
     }
@@ -41,12 +39,10 @@ class PrescriptionProvider with ChangeNotifier {
     try {
       _prescriptions = await _prescriptionService
           .getPrescriptionsByConsultation(consultationId);
-      debugPrint(
-          '✅ Loaded ${_prescriptions.length} prescriptions for consultation $consultationId');
+
       notifyListeners();
     } catch (e) {
       _setError('Failed to load prescriptions for consultation: $e');
-      debugPrint('❌ Error loading prescriptions by consultation: $e');
     } finally {
       _setLoading(false);
     }
@@ -58,12 +54,10 @@ class PrescriptionProvider with ChangeNotifier {
       final newPrescription =
           await _prescriptionService.createPrescription(prescriptionData);
       _prescriptions.insert(0, newPrescription); // Add to beginning of list
-      debugPrint('✅ Prescription created: ${newPrescription.id}');
       notifyListeners();
       return true;
     } catch (e) {
       _setError('Failed to create prescription: $e');
-      debugPrint('❌ Error creating prescription: $e');
       return false;
     }
   }
@@ -78,12 +72,10 @@ class PrescriptionProvider with ChangeNotifier {
       if (index != -1) {
         _prescriptions[index] = updatedPrescription;
       }
-      debugPrint('✅ Prescription updated: $id');
       notifyListeners();
       return true;
     } catch (e) {
       _setError('Failed to update prescription: $e');
-      debugPrint('❌ Error updating prescription: $e');
       return false;
     }
   }
@@ -94,13 +86,11 @@ class PrescriptionProvider with ChangeNotifier {
       final success = await _prescriptionService.deletePrescription(id);
       if (success) {
         _prescriptions.removeWhere((p) => p.id == id);
-        debugPrint('✅ Prescription deleted: $id');
         notifyListeners();
       }
       return success;
     } catch (e) {
       _setError('Failed to delete prescription: $e');
-      debugPrint('❌ Error deleting prescription: $e');
       return false;
     }
   }
@@ -125,18 +115,16 @@ class PrescriptionProvider with ChangeNotifier {
         },
         'medications': prescription.medications
             .map((med) => {
-                  ...(
-                    med.customMedication != null
-                        ? {
-                            'customMedication': {
-                              'name': med.customMedication!.name,
-                              'description': med.customMedication!.description,
-                            }
+                  ...(med.customMedication != null
+                      ? {
+                          'customMedication': {
+                            'name': med.customMedication!.name,
+                            'description': med.customMedication!.description,
                           }
-                        : {
-                            'medication': med.medication,
-                          }
-                  ),
+                        }
+                      : {
+                          'medication': med.medication,
+                        }),
                   'dosage': {
                     'strength': med.dosage.strength,
                     'frequency': med.dosage.frequency,
@@ -151,7 +139,6 @@ class PrescriptionProvider with ChangeNotifier {
       return await updatePrescription(prescriptionId, updatedData);
     } catch (e) {
       _setError('Failed to update prescription status: $e');
-      debugPrint('❌ Error updating prescription status: $e');
       return false;
     }
   }
@@ -161,13 +148,10 @@ class PrescriptionProvider with ChangeNotifier {
     try {
       final success =
           await _prescriptionService.exportPrescriptionAsPDF(prescriptionId);
-      if (success) {
-        debugPrint('✅ Prescription exported as PDF: $prescriptionId');
-      }
+
       return success;
     } catch (e) {
       _setError('Failed to export prescription as PDF: $e');
-      debugPrint('❌ Error exporting prescription as PDF: $e');
       return false;
     }
   }
@@ -184,12 +168,9 @@ class PrescriptionProvider with ChangeNotifier {
 
     try {
       _prescriptions = await _prescriptionService.searchPrescriptions(query);
-      debugPrint(
-          '✅ Search returned ${_prescriptions.length} prescriptions for query: $query');
       notifyListeners();
     } catch (e) {
       _setError('Failed to search prescriptions: $e');
-      debugPrint('❌ Error searching prescriptions: $e');
     } finally {
       _setLoading(false);
     }

@@ -1,7 +1,6 @@
-// lib/features/auth/screens/two_factor_screen.dart
+// lib/features/auth/screens/two_factor_screen.dart - VERSION AVEC SESSION
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:frontend/features/dashboard/screens/dashbaord_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:frontend/core/constants/primary_button.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
@@ -36,31 +35,40 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
     if (_formKey.currentState!.validate()) {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
 
+      debugPrint(
+          '🔢 Attempting 2FA verification with code: ${_codeController.text}');
+
       final success = await authProvider.verify2FA(_codeController.text);
 
       if (success && mounted) {
-        if (authProvider.isAuthenticated) {
+        debugPrint('✅ 2FA verification successful');
+
+        if (authProvider.isAuthenticated && authProvider.user != null) {
+          debugPrint('🎉 User authenticated, calling onSuccess');
+
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Login successful!'),
               backgroundColor: Color(0xFF05A44F),
+              duration: Duration(seconds: 2),
             ),
           );
-          Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(
-              builder: (_) => DashboardScreen(user: authProvider.user!),
-            ),
-            (route) => false,
-          );
+
+          // ✅ Fermer l'écran 2FA et laisser AuthWrapper gérer la navigation
+          Navigator.of(context).pop();
           widget.onSuccess();
         }
+      } else {
+        debugPrint('❌ 2FA verification failed');
+        // Les erreurs sont gérées par le Consumer et affichées automatiquement
       }
-      // Errors are handled by the Consumer
     }
   }
 
   void _resendCode() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
+
+    debugPrint('📱 Resending 2FA code to: ${widget.email}');
 
     final success = await authProvider.resend2FACode();
 
@@ -69,6 +77,13 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
         const SnackBar(
           content: Text('Verification code sent successfully!'),
           backgroundColor: Color(0xFF05A44F),
+        ),
+      );
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(authProvider.errorMessage ?? 'Failed to resend code'),
+          backgroundColor: Colors.red,
         ),
       );
     }
@@ -86,7 +101,10 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Color(0xFF1A1A1A)),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            debugPrint('🔙 Going back to login screen');
+            Navigator.pop(context);
+          },
         ),
       ),
       body: Consumer<AuthProvider>(
@@ -144,7 +162,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
 
                       // Description
                       Text(
-                        'We’ve sent a 6-digit verification code to\n${widget.email}',
+                        "We've sent a 6-digit verification code to\n${widget.email}",
                         style: const TextStyle(
                           fontSize: 14,
                           color: Color(0xFF6B7280),
@@ -275,6 +293,8 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                           onChanged: (value) {
                             // Auto-submit when 6 digits are entered
                             if (value.length == 6 && !authProvider.isLoading) {
+                              debugPrint(
+                                  '🔢 Auto-submitting 6-digit code: $value');
                               _verifyCode();
                             }
                           },
@@ -300,7 +320,7 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           const Text(
-                            'Didn’t receive a code? ',
+                            "Didn't receive a code? ",
                             style: TextStyle(
                               fontSize: 14,
                               color: Color(0xFF6B7280),
@@ -326,7 +346,10 @@ class _TwoFactorAuthScreenState extends State<TwoFactorAuthScreen> {
                       TextButton(
                         onPressed: authProvider.isLoading
                             ? null
-                            : () => Navigator.pop(context),
+                            : () {
+                                debugPrint('🔙 Returning to login');
+                                Navigator.pop(context);
+                              },
                         child: const Text(
                           'Back to Login',
                           style: TextStyle(

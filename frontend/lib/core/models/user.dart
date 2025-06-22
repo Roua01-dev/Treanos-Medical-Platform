@@ -1,4 +1,4 @@
-// lib/core/models/user.dart
+// lib/core/models/user.dart - VERSION CORRIGÉE
 import 'package:frontend/features/auth/models/role.dart' as RoleModel;
 
 class User {
@@ -16,6 +16,8 @@ class User {
   final bool active;
   final bool emailVerified;
   final bool twoFactorEnabled;
+  final DateTime createdAt;
+  final DateTime updatedAt;
   final DateTime? lastLogin;
   final DateTime? passwordChangedAt; // ✅ NOUVEAU CHAMP
   final String? specialite;
@@ -34,6 +36,8 @@ class User {
     this.active = true,
     this.emailVerified = false,
     this.twoFactorEnabled = false,
+    required this.createdAt,
+    required this.updatedAt,
     this.lastLogin,
     this.passwordChangedAt, // ✅ NOUVEAU CHAMP
     this.specialite,
@@ -106,6 +110,29 @@ class User {
       allPermissions = allPermissions.toSet().toList();
     }
 
+    // ✅ CORRIGÉ: Gérer les dates avec des valeurs par défaut
+    DateTime now = DateTime.now();
+    DateTime createdAt = now;
+    DateTime updatedAt = now;
+
+    try {
+      if (json['createdAt'] != null) {
+        createdAt = DateTime.parse(json['createdAt']);
+      }
+    } catch (e) {
+      // Utiliser la date actuelle si parsing échoue
+      createdAt = now;
+    }
+
+    try {
+      if (json['updatedAt'] != null) {
+        updatedAt = DateTime.parse(json['updatedAt']);
+      }
+    } catch (e) {
+      // Utiliser la date actuelle si parsing échoue
+      updatedAt = now;
+    }
+
     return User(
       id: json['_id'] ?? json['id'] ?? '',
       email: json['email'] ?? '',
@@ -120,6 +147,8 @@ class User {
       active: json['active'] ?? true,
       emailVerified: json['emailVerified'] ?? false,
       twoFactorEnabled: json['twoFactorEnabled'] ?? false,
+      createdAt: createdAt, // ✅ CORRIGÉ
+      updatedAt: updatedAt, // ✅ CORRIGÉ
       lastLogin:
           json['lastLogin'] != null ? DateTime.parse(json['lastLogin']) : null,
       passwordChangedAt: json['passwordChangedAt'] != null
@@ -144,6 +173,8 @@ class User {
       'active': active,
       'emailVerified': emailVerified,
       'twoFactorEnabled': twoFactorEnabled,
+      'createdAt': createdAt.toIso8601String(), // ✅ CORRIGÉ
+      'updatedAt': updatedAt.toIso8601String(), // ✅ CORRIGÉ
       'lastLogin': lastLogin?.toIso8601String(),
       'passwordChangedAt': passwordChangedAt?.toIso8601String(), // ✅ NOUVEAU
       'specialite': specialite,
@@ -164,6 +195,8 @@ class User {
     bool? active,
     bool? emailVerified,
     bool? twoFactorEnabled,
+    DateTime? createdAt, // ✅ CORRIGÉ
+    DateTime? updatedAt, // ✅ CORRIGÉ
     DateTime? lastLogin,
     DateTime? passwordChangedAt, // ✅ NOUVEAU
     String? specialite,
@@ -182,6 +215,8 @@ class User {
       active: active ?? this.active,
       emailVerified: emailVerified ?? this.emailVerified,
       twoFactorEnabled: twoFactorEnabled ?? this.twoFactorEnabled,
+      createdAt: createdAt ?? this.createdAt, // ✅ CORRIGÉ
+      updatedAt: updatedAt ?? this.updatedAt, // ✅ CORRIGÉ
       lastLogin: lastLogin ?? this.lastLogin,
       passwordChangedAt:
           passwordChangedAt ?? this.passwordChangedAt, // ✅ NOUVEAU

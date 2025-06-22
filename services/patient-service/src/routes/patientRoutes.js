@@ -1,42 +1,3 @@
-// const express = require('express');
-// const router = express.Router();
-// const patientController = require('../controllers/patientController');
-
-// const auth = require('../middlewares/auth');
-// const permissions = require('../middlewares/permissions');
-
-// // Appliquer l'authentification à toutes les routes
-// router.use(auth.verifyToken);
-// router.use(auth.isStaff);
-
-// // // Patient routes
-// // router.get('/search', patientController.searchPatients);
-// // router.get('/filter', patientController.filterPatients);
-// // router.post('/', patientController.createPatient);
-// // router.get('/', patientController.getAllPatients);
-// // router.get('/:id', patientController.getPatientById);
-// // router.get('/stats/monthly-count', patientController.getCurrentMonthPatientCount);
-
-// // router.put('/:id', patientController.updatePatient);
-// // router.delete('/:id', patientController.deletePatient);
-
-// // // Medical history routes
-// // router.post('/:patientId/medical-history', patientController.addMedicalHistory);
-// // router.get('/:patientId/medical-history', patientController.getMedicalHistoryByPatientId);
-// // router.put('/medical-history/:id', patientController.updateMedicalHistory);
-// // router.delete('/medical-history/:id', patientController.deleteMedicalHistory);
-
-
-
-// // router.get('/:patientId/medical-history/search', patientController.searchMedicalHistory);
-// // //router.post('/sync', patientController.syncAllPatients);
-
-
-// // Patient routes
-
-
-
-// module.exports = router;
 
 const express = require('express');
 const router = express.Router();
@@ -59,23 +20,23 @@ router.delete('/:id', hasPermission(PATIENT.DELETE), patientController.deletePat
 
 // Routes historique médical
 router.post('/:patientId/medical-history', 
-  hasPermission(MEDICAL_HISTORY.ADD), 
+  hasPermission(PATIENT.CREATE), 
   patientController.addMedicalHistory);
 
 router.get('/:patientId/medical-history', 
-  hasPermission(MEDICAL_HISTORY.VIEW), 
+  hasPermission(PATIENT.VIEW), 
   patientController.getMedicalHistoryByPatientId);
 
 router.put('/medical-history/:id', 
-  hasPermission(MEDICAL_HISTORY.UPDATE), 
+  hasPermission(PATIENT.UPDATE), 
   patientController.updateMedicalHistory);
 
 router.delete('/medical-history/:id', 
-  hasPermission(MEDICAL_HISTORY.DELETE), 
+  hasPermission(PATIENT.DELETE), 
   patientController.deleteMedicalHistory);
 
 router.get('/:patientId/medical-history/search', 
-  hasPermission(MEDICAL_HISTORY.SEARCH), 
+  hasPermission(PATIENT.VIEW), 
   patientController.searchMedicalHistory);
 
 // Routes statistiques

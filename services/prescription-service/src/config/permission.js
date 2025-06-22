@@ -25,6 +25,6 @@ module.exports = {
     CREATE: 'create_medication',
     UPDATE: 'update_medication',
     DELETE: 'delete_medication',
-    SEARCH: 'search_medication'
+    SEARCH: 'view_medication'
   }
 };

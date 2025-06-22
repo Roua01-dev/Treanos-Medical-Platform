@@ -1,7 +1,8 @@
-// lib/features/patient/widgets/patient_row_enhanced.dart - CORRIGÉ
+// lib/features/patient/widgets/patient_row_enhanced.dart - VERSION AVEC BOUTONS CONDITIONNELS
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/colors.dart';
 import 'package:frontend/features/patient/models/patient.dart';
+import 'package:frontend/shared/widgets/permission_widget.dart';
 import 'package:intl/intl.dart';
 
 class PatientRowEnhanced extends StatelessWidget {
@@ -90,7 +91,7 @@ class PatientRowEnhanced extends StatelessWidget {
             ),
           ),
 
-          // 👈 STATUS - ALIGNEMENT CORRIGÉ
+          // Status
           Expanded(
             flex: 2,
             child: Row(
@@ -106,46 +107,65 @@ class PatientRowEnhanced extends StatelessWidget {
             ),
           ),
 
-          // 👈 ACTIONS - ESPACEMENT RÉDUIT
+          // ✅ ACTIONS - BOUTONS CONDITIONNELS AVEC PERMISSIONS
           Expanded(
-            flex: 3, // 👈 Réduit de 5 à 3
+            flex: 3,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _buildActionIcon(Icons.visibility, AppColors.primary,
-                    "view_profile", 'View Profile'),
-                _buildActionIcon(Icons.event_note, Colors.green,
-                    "new_consultation", 'New Consultation'),
-                _buildActionIcon(Icons.list_alt, Colors.blue,
-                    "view_consultations", 'View Consultations'),
-                _buildActionIcon(
-                    Icons.edit, AppColors.primary, "edit", 'Edit Patient'),
-                _buildActionIcon(
-                    Icons.delete, Colors.red, "delete", 'Delete Patient'),
+                // ✅ VIEW PROFILE - Seulement si permission view_patient
+                PermissionActionButton(
+                  permission: 'view_patient',
+                  icon: Icons.visibility,
+                  color: AppColors.primary,
+                  tooltip: 'View Profile',
+                  size: 18,
+                  onPressed: () => onAction("view_profile"),
+                ),
+
+                // ✅ NEW CONSULTATION - Seulement si permission create_consultation
+                PermissionActionButton(
+                  permission: 'create_consultation',
+                  icon: Icons.event_note,
+                  color: Colors.green,
+                  tooltip: 'New Consultation',
+                  size: 18,
+                  onPressed: () => onAction("new_consultation"),
+                ),
+
+                // ✅ VIEW CONSULTATIONS - Seulement si permission view_consultation
+                PermissionActionButton(
+                  permission: 'view_consultation',
+                  icon: Icons.list_alt,
+                  color: Colors.blue,
+                  tooltip: 'View Consultations',
+                  size: 18,
+                  onPressed: () => onAction("view_consultations"),
+                ),
+
+                // ✅ EDIT PATIENT - Seulement si permission update_patient
+                PermissionActionButton(
+                  permission: 'update_patient',
+                  icon: Icons.edit,
+                  color: AppColors.primary,
+                  tooltip: 'Edit Patient',
+                  size: 18,
+                  onPressed: () => onAction("edit"),
+                ),
+
+                // ✅ DELETE PATIENT - Seulement si permission delete_patient
+                PermissionActionButton(
+                  permission: 'delete_patient',
+                  icon: Icons.delete,
+                  color: Colors.red,
+                  tooltip: 'Delete Patient',
+                  size: 18,
+                  onPressed: () => onAction("delete"),
+                ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  // 👈 WIDGET HELPER POUR RÉDUIRE L'ESPACEMENT
-  Widget _buildActionIcon(
-      IconData icon, Color color, String action, String tooltip) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: () => onAction(action),
-        borderRadius: BorderRadius.circular(4),
-        child: Padding(
-          padding: const EdgeInsets.all(4), // 👈 Padding réduit
-          child: Icon(
-            icon,
-            color: color,
-            size: 18, // 👈 Taille légèrement réduite
-          ),
-        ),
       ),
     );
   }

@@ -1,5 +1,7 @@
-// lib/features/patient/screens/add_patient_screen.dart - VERSION FINALE
+// lib/features/patient/screens/add_patient_screen.dart - VERSION AVEC PERMISSIONS
 import 'package:flutter/material.dart';
+import 'package:frontend/core/services/session_manager.dart';
+import 'package:frontend/shared/widgets/permission_widget.dart';
 import 'package:frontend/features/patient/widgets/consultation_step.dart';
 import 'package:frontend/features/patient/widgets/health_assessment_step.dart';
 import 'package:frontend/features/patient/widgets/patient_info_step.dart';
@@ -10,7 +12,7 @@ import 'package:frontend/features/patient/models/medical_history.dart';
 import 'package:frontend/features/patient/services/patient_service.dart';
 import 'package:frontend/features/consultation/services/consultation_service.dart';
 import 'package:frontend/features/consultation/models/consultation.dart';
-import 'package:frontend/features/prescription/services/prescription_service.dart'; // 👈 NOUVEAU IMPORT
+import 'package:frontend/features/prescription/services/prescription_service.dart';
 
 class AddPatientScreen extends StatefulWidget {
   final VoidCallback onBack;
@@ -34,8 +36,8 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
 
   final PatientService _patientService = PatientService();
   final ConsultationService _consultationService = ConsultationService();
-  final PrescriptionService _prescriptionService =
-      PrescriptionService(); // 👈 NOUVEAU SERVICE
+  final PrescriptionService _prescriptionService = PrescriptionService();
+  final SessionManager _sessionManager = SessionManager();
 
   // Data holders for each step
   Patient? _patientData;
@@ -48,6 +50,43 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
   String? _savedConsultationId;
 
   bool get _isEditMode => widget.patientId != null;
+
+  // 🔒 PERMISSIONS CALCULÉES
+  bool get _canViewConsultations =>
+      SessionPermissions(_sessionManager).canViewConsultations;
+  bool get _canCreateConsultation =>
+      SessionPermissions(_sessionManager).canCreateConsultation;
+  bool get _canViewPrescriptions =>
+      SessionPermissions(_sessionManager).canViewPrescriptions;
+  bool get _canCreatePrescription =>
+      SessionPermissions(_sessionManager).canCreatePrescription;
+
+  // Étapes disponibles selon les permissions
+  bool get _hasConsultationStep =>
+      _canViewConsultations && _canCreateConsultation;
+  bool get _hasPrescriptionStep =>
+      _canViewPrescriptions && _canCreatePrescription;
+
+  // Nombre total d'étapes selon les permissions
+  int get _totalSteps {
+    if (_isEditMode) return 3; // Patient Info, Vitals, Health Assessment
+
+    int steps =
+        3; // Patient Info, Vitals, Health Assessment (toujours présentes)
+    if (_hasConsultationStep) steps++;
+    if (_hasPrescriptionStep) steps++;
+    return steps;
+  }
+
+  // Mapping des étapes selon les permissions
+  int get _consultationStepNumber {
+    return 4; // Toujours après Health Assessment
+  }
+
+  int get _prescriptionStepNumber {
+    if (_hasConsultationStep) return 5;
+    return 4; // Si pas de consultation step, prescription vient après health assessment
+  }
 
   @override
   void initState() {
@@ -80,9 +119,21 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
   }
 
   void _onStepTapped(int step) {
-    // Empêcher la navigation vers l'étape 5 si les IDs ne sont pas disponibles
-    if (step == 5 &&
-        (_savedPatientId == null || _savedConsultationId == null)) {
+    // Vérifier les permissions avant de permettre la navigation
+    if (step == _consultationStepNumber && !_hasConsultationStep) {
+      _showPermissionError('consultation management');
+      return;
+    }
+
+    if (step == _prescriptionStepNumber && !_hasPrescriptionStep) {
+      _showPermissionError('prescription management');
+      return;
+    }
+
+    // Empêcher la navigation vers l'étape prescription si les IDs ne sont pas disponibles
+    if (step == _prescriptionStepNumber &&
+        (_savedPatientId == null ||
+            (_hasConsultationStep && _savedConsultationId == null))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please complete the previous steps first'),
@@ -91,16 +142,27 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
       );
       return;
     }
+
     setState(() {
       _currentStep = step;
     });
+  }
+
+  void _showPermissionError(String feature) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('You do not have permission to access $feature'),
+        backgroundColor: Colors.red,
+        duration: const Duration(seconds: 3),
+      ),
+    );
   }
 
   // Sauvegarde Patient, Medical History et Consultation
   Future<void> _savePatientConsultationAndProceed() async {
     setState(() => _isLoading = true);
     try {
-      print('Starting patient and consultation save process...');
+      debugPrint('Starting patient and consultation save process...');
 
       // 1. Save/Update Patient
       Patient savedPatient;
@@ -111,7 +173,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
         savedPatient = await _patientService.createPatient(_patientData!);
       }
 
-      print('Patient saved with ID: ${savedPatient.id}');
+      debugPrint('Patient saved with ID: ${savedPatient.id}');
       _savedPatientId = savedPatient.id!;
 
       // 2. Save Medical History
@@ -127,33 +189,39 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
         }
       }
 
-      // 3. Create Consultation (only for new patients)
-      if (!_isEditMode && _consultationData != null) {
+      // 3. Create Consultation (seulement si permissions et pas en mode edit)
+      if (!_isEditMode && _consultationData != null && _hasConsultationStep) {
         _consultationData =
             _consultationData!.copyWith(patientId: savedPatient.id!);
 
-        print('About to create consultation: ${_consultationData!.toJson()}');
+        debugPrint(
+            'About to create consultation: ${_consultationData!.toJson()}');
 
         final savedConsultation =
             await _consultationService.createConsultation(_consultationData!);
 
-        print('Consultation saved with ID: ${savedConsultation.id}');
+        debugPrint('Consultation saved with ID: ${savedConsultation.id}');
         _savedConsultationId = savedConsultation.id!;
 
-        setState(() {
-          _isLoading = false;
-          _currentStep = 5; // Navigation vers l'étape prescription
-        });
+        // Navigation vers l'étape suivante
+        if (_hasPrescriptionStep) {
+          setState(() {
+            _isLoading = false;
+            _currentStep = _prescriptionStepNumber;
+          });
 
-        // Success message
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Patient and consultation created! Complete prescription...'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 2),
-          ),
-        );
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'Patient and consultation created! Complete prescription...'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        } else {
+          // Pas de step prescription, terminer ici
+          _completeFlow();
+        }
       } else {
         setState(() => _isLoading = false);
 
@@ -170,7 +238,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
       }
     } catch (e) {
       setState(() => _isLoading = false);
-      print('Error saving patient and consultation: $e');
+      debugPrint('Error saving patient and consultation: $e');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error saving patient: $e'),
@@ -188,9 +256,8 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
         // Ajouter l'ID de consultation à la prescription
         _prescriptionData!['consultation'] = _savedConsultationId;
 
-        print('Saving prescription: $_prescriptionData');
+        debugPrint('Saving prescription: $_prescriptionData');
 
-        // 👈 UTILISER LE VRAI SERVICE DE PRESCRIPTION
         await _prescriptionService.createPrescription(_prescriptionData!);
 
         setState(() => _isLoading = false);
@@ -235,11 +302,14 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
     }
   }
 
-  Widget _buildStep(int stepNumber, String title, {bool isOptional = false}) {
+  Widget _buildStep(int stepNumber, String title,
+      {bool isOptional = false, bool isLocked = false}) {
     bool isActive = _currentStep == stepNumber;
     bool isCompleted = stepNumber < _currentStep;
-    bool isDisabled = stepNumber == 5 &&
-        (_savedPatientId == null || _savedConsultationId == null);
+    bool isDisabled = isLocked ||
+        (stepNumber == _prescriptionStepNumber &&
+            (_savedPatientId == null ||
+                (_hasConsultationStep && _savedConsultationId == null)));
 
     return GestureDetector(
       onTap: isDisabled ? null : () => _onStepTapped(stepNumber),
@@ -296,7 +366,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
           ),
           if (isOptional)
             Text(
-              isDisabled ? '(Locked)' : '(Optional)',
+              isDisabled ? '(No Access)' : '(Optional)',
               style: TextStyle(
                 fontSize: 8,
                 color: isDisabled ? Colors.red : Colors.grey,
@@ -386,8 +456,14 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
 
               if (_isEditMode) {
                 _savePatientConsultationAndProceed();
+              } else if (_hasConsultationStep) {
+                _currentStep = _consultationStepNumber;
+              } else if (_hasPrescriptionStep) {
+                // Sauvegarder patient d'abord, puis aller à prescription
+                _savePatientConsultationAndProceed();
               } else {
-                _currentStep = 4;
+                // Aucune étape supplémentaire, sauvegarder et terminer
+                _savePatientConsultationAndProceed();
               }
             });
           },
@@ -397,92 +473,178 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
         if (_isEditMode) {
           return const Center(child: Text('Editing complete'));
         }
-        return ConsultationStep(
-          onNext: (consultationData) {
-            setState(() {
-              // Parser correctement la date ISO string
-              DateTime consultationDate;
-              if (consultationData['date'] is String) {
-                consultationDate = DateTime.parse(consultationData['date']);
-              } else if (consultationData['date'] is DateTime) {
-                consultationDate = consultationData['date'];
-              } else {
-                throw Exception(
-                    'Invalid date format: ${consultationData['date']}');
-              }
 
-              _consultationData = Consultation(
-                patientId: _patientData?.id ?? '',
-                date: consultationDate,
-                time: consultationData['time'],
-                type: consultationData['type'],
-                status: consultationData['status'],
-                symptoms: List<String>.from(consultationData['symptoms'] ?? []),
-                diagnosis:
-                    List<String>.from(consultationData['diagnosis'] ?? []),
-                prescribedAnalyses: List<String>.from(
-                    consultationData['prescribedAnalyses'] ?? []),
-                notes: consultationData['notes'],
-                duration: consultationData['duration'],
-                isEmergency: consultationData['isEmergency'] ?? false,
-              );
-            });
-            // Sauvegarde et passe à l'étape prescription
-            _savePatientConsultationAndProceed();
-          },
-          onBack: () => setState(() => _currentStep = 3),
-        );
-      case 5: // Étape Prescription
-        if (_savedPatientId == null || _savedConsultationId == null) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.error_outline,
-                  color: Colors.red,
-                  size: 64,
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Missing patient or consultation data',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Patient ID: ${_savedPatientId ?? "Missing"}',
-                  style: const TextStyle(color: Colors.grey),
-                ),
-                Text(
-                  'Consultation ID: ${_savedConsultationId ?? "Missing"}',
-                  style: const TextStyle(color: Colors.grey),
-                ),
-                const SizedBox(height: 24),
-                ElevatedButton(
-                  onPressed: () => setState(() => _currentStep = 4),
-                  child: const Text('Go Back to Consultation'),
-                ),
-              ],
+        // Étape 4 peut être consultation ou prescription selon les permissions
+        if (_currentStep == _consultationStepNumber && _hasConsultationStep) {
+          return PermissionWidget(
+            permissions: ['view_consultation', 'create_consultation'],
+            requireAll: true,
+            child: ConsultationStep(
+              onNext: (consultationData) {
+                setState(() {
+                  DateTime consultationDate;
+                  if (consultationData['date'] is String) {
+                    consultationDate = DateTime.parse(consultationData['date']);
+                  } else if (consultationData['date'] is DateTime) {
+                    consultationDate = consultationData['date'];
+                  } else {
+                    throw Exception(
+                        'Invalid date format: ${consultationData['date']}');
+                  }
+
+                  _consultationData = Consultation(
+                    patientId: _patientData?.id ?? '',
+                    date: consultationDate,
+                    time: consultationData['time'],
+                    type: consultationData['type'],
+                    status: consultationData['status'],
+                    symptoms:
+                        List<String>.from(consultationData['symptoms'] ?? []),
+                    diagnosis:
+                        List<String>.from(consultationData['diagnosis'] ?? []),
+                    prescribedAnalyses: List<String>.from(
+                        consultationData['prescribedAnalyses'] ?? []),
+                    notes: consultationData['notes'],
+                    duration: consultationData['duration'],
+                    isEmergency: consultationData['isEmergency'] ?? false,
+                  );
+                });
+                _savePatientConsultationAndProceed();
+              },
+              onBack: () => setState(() => _currentStep = 3),
             ),
+            fallback:
+                _buildNoPermissionStep('Consultation', 'manage consultations'),
           );
+        } else if (_currentStep == _prescriptionStepNumber &&
+            _hasPrescriptionStep) {
+          return _buildPrescriptionStep();
         }
 
-        return PrescriptionStep(
-          onNext: (prescriptionData) {
-            setState(() {
-              _prescriptionData = prescriptionData;
-            });
-            _savePrescriptionAndComplete();
-          },
-          onBack: () => setState(() => _currentStep = 4),
-          onSkip: () {
-            // Skip prescription et aller directement à la completion
-            _completeFlow();
-          },
-        );
+        return const Center(child: Text('Invalid step configuration'));
+
+      case 5:
+        if (_hasPrescriptionStep && _currentStep == _prescriptionStepNumber) {
+          return _buildPrescriptionStep();
+        }
+        return const Center(child: Text('Invalid step'));
+
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  Widget _buildPrescriptionStep() {
+    if (_savedPatientId == null ||
+        (_hasConsultationStep && _savedConsultationId == null)) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.error_outline,
+              color: Colors.red,
+              size: 64,
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Missing required data',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Patient ID: ${_savedPatientId ?? "Missing"}',
+              style: const TextStyle(color: Colors.grey),
+            ),
+            if (_hasConsultationStep)
+              Text(
+                'Consultation ID: ${_savedConsultationId ?? "Missing"}',
+                style: const TextStyle(color: Colors.grey),
+              ),
+            const SizedBox(height: 24),
+            ElevatedButton(
+              onPressed: () => setState(() => _currentStep =
+                  _hasConsultationStep ? _consultationStepNumber : 3),
+              child: const Text('Go Back'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return PermissionWidget(
+      permissions: ['view_prescription', 'create_prescription'],
+      requireAll: true,
+      child: PrescriptionStep(
+        onNext: (prescriptionData) {
+          setState(() {
+            _prescriptionData = prescriptionData;
+          });
+          _savePrescriptionAndComplete();
+        },
+        onBack: () => setState(() =>
+            _currentStep = _hasConsultationStep ? _consultationStepNumber : 3),
+        onSkip: () => _completeFlow(),
+      ),
+      fallback: _buildNoPermissionStep('Prescription', 'manage prescriptions'),
+    );
+  }
+
+  Widget _buildNoPermissionStep(String stepName, String permission) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.security,
+            color: Colors.grey,
+            size: 64,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'No Access to $stepName',
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.grey,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'You do not have permission to $permission.',
+            style: const TextStyle(color: Colors.grey),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton(
+            onPressed: () => setState(() => _currentStep = 3),
+            child: const Text('Go Back'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildStepsIndicator() {
+    List<Widget> steps = [
+      _buildStep(1, "Patient\nInfo"),
+      _buildStep(2, "Vitals"),
+      _buildStep(3, "Health\nAssessment"),
+    ];
+
+    if (!_isEditMode) {
+      if (_hasConsultationStep) {
+        steps.add(_buildStep(_consultationStepNumber, "Consultation",
+            isLocked: !_hasConsultationStep));
+      }
+
+      if (_hasPrescriptionStep) {
+        steps.add(_buildStep(_prescriptionStepNumber, "Prescription",
+            isOptional: true, isLocked: !_hasPrescriptionStep));
+      }
+    }
+
+    return steps;
   }
 
   @override
@@ -532,7 +694,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                           height: 4,
                           margin: const EdgeInsets.symmetric(horizontal: 40),
                           child: LinearProgressIndicator(
-                            value: _currentStep / (_isEditMode ? 3 : 5),
+                            value: _currentStep / _totalSteps,
                             backgroundColor:
                                 const Color.fromARGB(80, 100, 180, 246),
                             valueColor: const AlwaysStoppedAnimation<Color>(
@@ -544,15 +706,7 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
                     // Steps
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
-                      children: [
-                        _buildStep(1, "Patient\nInfo"),
-                        _buildStep(2, "Vitals"),
-                        _buildStep(3, "Health\nAssessment"),
-                        if (!_isEditMode) ...[
-                          _buildStep(4, "Consultation"),
-                          _buildStep(5, "Prescription", isOptional: true),
-                        ],
-                      ],
+                      children: _buildStepsIndicator(),
                     ),
                   ],
                 ),

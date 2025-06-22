@@ -1,4 +1,4 @@
-// lib/features/auth/screens/roles_screen.dart - Version améliorée avec recherche
+// lib/features/auth/screens/roles_screen.dart - VERSION AVEC CONTRÔLE AUTOMATIQUE PERMISSIONS
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/colors.dart';
 import 'package:frontend/features/auth/providers/auth_provider.dart';
@@ -6,6 +6,7 @@ import 'package:frontend/features/auth/providers/role_provider.dart';
 import 'package:frontend/features/auth/widgets/edit_role_dialog.dart';
 import 'package:frontend/features/auth/widgets/role_row.dart';
 import 'package:frontend/features/auth/widgets/roles_table_header.dart';
+import 'package:frontend/shared/widgets/permission_widget.dart';
 import 'package:provider/provider.dart';
 
 class RolesScreen extends StatefulWidget {
@@ -18,7 +19,7 @@ class RolesScreen extends StatefulWidget {
 class _RolesScreenState extends State<RolesScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
-  String? _lastCreatedRoleId; // ✅ Pour tracker le dernier rôle créé
+  String? _lastCreatedRoleId;
 
   @override
   void initState() {
@@ -31,9 +32,9 @@ class _RolesScreenState extends State<RolesScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      if (authProvider.permissionService.canUpdateRole ||
-          authProvider.permissionService.canCreateRole ||
-          authProvider.permissionService.canViewRole) {
+      if (authProvider.canUpdateRole ||
+          authProvider.canCreateRole ||
+          authProvider.canViewRoles) {
         final roleProvider = Provider.of<RoleProvider>(context, listen: false);
         roleProvider.loadRoles();
         roleProvider.loadPermissions();
@@ -47,9 +48,7 @@ class _RolesScreenState extends State<RolesScreen> {
     super.dispose();
   }
 
-  // ✅ Filtrer et trier les rôles
   List<dynamic> _getFilteredAndSortedRoles(List<dynamic> roles) {
-    // Filtrer par recherche
     var filteredRoles = roles.where((role) {
       if (_searchQuery.isEmpty) return true;
 
@@ -63,14 +62,11 @@ class _RolesScreenState extends State<RolesScreen> {
           assignedUsers.contains(_searchQuery);
     }).toList();
 
-    // ✅ Trier: nouveau rôle en premier, puis par nom
     filteredRoles.sort((a, b) {
-      // Si c'est le dernier rôle créé, le mettre en premier
       if (_lastCreatedRoleId != null) {
         if (a.id == _lastCreatedRoleId) return -1;
         if (b.id == _lastCreatedRoleId) return 1;
       }
-      // Sinon trier par nom
       return a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
 
@@ -79,84 +75,74 @@ class _RolesScreenState extends State<RolesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<AuthProvider>(
-      builder: (context, authProvider, child) {
-        final permissionService = authProvider.permissionService;
-
-        if (!permissionService.canViewRole) {
+    // ✅ VÉRIFICATION PERMISSION PRINCIPALE
+    return PermissionWidget(
+      permission: 'view_role',
+      fallback: _buildAccessDenied(),
+      child: Consumer<AuthProvider>(
+        builder: (context, authProvider, child) {
           return Scaffold(
             backgroundColor: Colors.white,
             appBar: AppBar(
               backgroundColor: Colors.white,
               elevation: 0,
-              title: const Text('Roles', style: TextStyle(color: Colors.black)),
+              title: const Text('Roles Management',
+                  style: TextStyle(color: Colors.black)),
+              actions: [
+                // ✅ BOUTON ADD SEULEMENT SI PERMISSION CREATE
+                PermissionAddButton(
+                  permission: 'create_role',
+                  text: 'Add Role',
+                  onPressed: _addRole,
+                ),
+              ],
             ),
-            body: const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.security, size: 80, color: Colors.grey),
-                  SizedBox(height: 20),
-                  Text(
-                    'Access Denied',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.grey,
-                    ),
-                  ),
-                  SizedBox(height: 10),
-                  Text(
-                    'You do not have permission to view roles.',
-                    style: TextStyle(fontSize: 16, color: Colors.grey),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
+            body: Column(
+              children: [
+                _buildSearchBar(),
+                Expanded(child: _buildRoleList(authProvider)),
+              ],
             ),
           );
-        }
-
-        return Scaffold(
-          backgroundColor: Colors.white,
-          appBar: AppBar(
-            backgroundColor: Colors.white,
-            elevation: 0,
-            title: const Text('Roles Management',
-                style: TextStyle(color: Colors.black)),
-            actions: [
-              if (permissionService.canCreateRole)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.add, color: Colors.white),
-                    label: const Text('Add Role',
-                        style: TextStyle(color: Colors.white)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF05A44F),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                    ),
-                    onPressed: _addRole,
-                  ),
-                ),
-            ],
-          ),
-          body: Column(
-            children: [
-              // ✅ Barre de recherche
-              _buildSearchBar(),
-              // Liste des rôles
-              Expanded(child: _buildRoleList(permissionService)),
-            ],
-          ),
-        );
-      },
+        },
+      ),
     );
   }
 
-  // ✅ Widget de barre de recherche - Style harmonisé avec l'interface
+  Widget _buildAccessDenied() {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        title: const Text('Roles', style: TextStyle(color: Colors.black)),
+      ),
+      body: const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.security, size: 80, color: Colors.grey),
+            SizedBox(height: 20),
+            Text(
+              'Access Denied',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey,
+              ),
+            ),
+            SizedBox(height: 10),
+            Text(
+              'You do not have permission to view roles.',
+              style: TextStyle(fontSize: 16, color: Colors.grey),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSearchBar() {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
@@ -182,9 +168,9 @@ class _RolesScreenState extends State<RolesScreen> {
               color: Colors.grey[500],
               fontSize: 15,
             ),
-            prefixIcon: Icon(
+            prefixIcon: const Icon(
               Icons.search,
-              color: const Color(0xFF4C9FD7),
+              color: Color(0xFF4C9FD7),
               size: 22,
             ),
             suffixIcon: _searchQuery.isNotEmpty
@@ -217,7 +203,7 @@ class _RolesScreenState extends State<RolesScreen> {
     );
   }
 
-  Widget _buildRoleList(permissionService) {
+  Widget _buildRoleList(AuthProvider authProvider) {
     return Consumer<RoleProvider>(
       builder: (context, roleProvider, child) {
         if (roleProvider.isLoading) {
@@ -247,9 +233,6 @@ class _RolesScreenState extends State<RolesScreen> {
         }
 
         final allRoles = roleProvider.roles;
-        final users = roleProvider.users;
-
-        // ✅ Appliquer le filtrage et le tri
         final filteredRoles = _getFilteredAndSortedRoles(allRoles);
 
         if (allRoles.isEmpty) {
@@ -306,7 +289,6 @@ class _RolesScreenState extends State<RolesScreen> {
               children: [
                 const RolesTableHeader(),
                 const Divider(height: 1, thickness: 1),
-                // ✅ Afficher le nombre de résultats
                 if (_searchQuery.isNotEmpty)
                   Container(
                     padding:
@@ -334,8 +316,6 @@ class _RolesScreenState extends State<RolesScreen> {
                     itemBuilder: (context, index) {
                       final role = filteredRoles[index];
                       final assignedUsers = _extractAssignedUserNames(role);
-
-                      // ✅ Highlight du nouveau rôle
                       final isNewRole = _lastCreatedRoleId == role.id;
 
                       return Container(
@@ -353,10 +333,10 @@ class _RolesScreenState extends State<RolesScreen> {
                             'permissions': role.permissions,
                             'users': assignedUsers,
                           },
-                          showEditButton: permissionService.canUpdateRole,
-                          showDeleteButton: permissionService.canDeleteRole,
-                          onEditPressed: () =>
-                              _editRole(role, roleProvider, users),
+                          // ✅ CONTRÔLE AUTOMATIQUE DES BOUTONS
+                          showEditButton: authProvider.canUpdateRole,
+                          showDeleteButton: authProvider.canDeleteRole,
+                          onEditPressed: () => _editRole(role, roleProvider),
                           onDeletePressed: () =>
                               _deleteRole(role, roleProvider),
                           onPermissionChanged: (permission, isChecked) =>
@@ -375,19 +355,16 @@ class _RolesScreenState extends State<RolesScreen> {
     );
   }
 
-  // ✅ COMPLETELY FIXED: Helper method to safely extract assigned user names
   List<String> _extractAssignedUserNames(dynamic role) {
     try {
       List<String> userNames = [];
 
-      // Check if assignedUsersDetails exists and is a List
       if (role.assignedUsersDetails != null &&
           role.assignedUsersDetails is List) {
         for (var userSummary in role.assignedUsersDetails) {
           if (userSummary != null) {
             String userName = '';
 
-            // Try to extract name in different ways
             if (userSummary.name != null) {
               userName = userSummary.name.toString();
             } else if (userSummary.fullName != null) {
@@ -397,7 +374,6 @@ class _RolesScreenState extends State<RolesScreen> {
               userName = '${userSummary.firstname} ${userSummary.lastname}';
             }
 
-            // Only add non-empty names
             if (userName.isNotEmpty) {
               userNames.add(userName);
             }
@@ -414,12 +390,23 @@ class _RolesScreenState extends State<RolesScreen> {
 
   Future<void> _handlePermissionChange(role, String permission, bool isChecked,
       RoleProvider roleProvider) async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (!authProvider.canUpdateRole) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('You do not have permission to modify roles'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     if (isChecked) {
       final updatedPermissions = List<String>.from(role.permissions)
         ..add(permission);
       final success = await roleProvider.updateRole(
         roleId: role.id,
-        name: role.name, // ✅ Inclure le nom du rôle
+        name: role.name,
         permissions: updatedPermissions,
       );
 
@@ -457,7 +444,6 @@ class _RolesScreenState extends State<RolesScreen> {
       final updatedPermissions = List<String>.from(role.permissions)
         ..remove(permission);
 
-      // ✅ Vérifier qu'il reste au moins une permission
       if (updatedPermissions.isEmpty) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -472,7 +458,7 @@ class _RolesScreenState extends State<RolesScreen> {
 
       final success = await roleProvider.updateRole(
         roleId: role.id,
-        name: role.name, // ✅ Inclure le nom du rôle
+        name: role.name,
         permissions: updatedPermissions,
       );
 
@@ -521,7 +507,7 @@ class _RolesScreenState extends State<RolesScreen> {
     );
   }
 
-  Future<void> _editRole(role, RoleProvider roleProvider, users) async {
+  Future<void> _editRole(role, RoleProvider roleProvider) async {
     final assignedUsers = _extractAssignedUserNames(role);
     final allUserNames =
         roleProvider.users.map<String>((user) => user.fullName).toList();
@@ -544,9 +530,6 @@ class _RolesScreenState extends State<RolesScreen> {
                   List<String>.from(updatedRole['users'] ?? []);
               final selectedUserIds =
                   roleProvider.convertUserNamesToIds(selectedUserNames);
-
-              debugPrint('Updating role with data: $updatedRole');
-              debugPrint('Selected user IDs: $selectedUserIds');
 
               final success = await roleProvider.updateRole(
                 roleId: role.id,
@@ -634,9 +617,6 @@ class _RolesScreenState extends State<RolesScreen> {
               final selectedUserIds =
                   roleProvider.convertUserNamesToIds(selectedUserNames);
 
-              debugPrint('Creating role with data: $newRole');
-              debugPrint('Selected user IDs: $selectedUserIds');
-
               final success = await roleProvider.createRole(
                 name: newRole['name'],
                 permissions: List<String>.from(newRole['permissions'] ?? []),
@@ -644,7 +624,6 @@ class _RolesScreenState extends State<RolesScreen> {
               );
 
               if (success) {
-                // ✅ Récupérer l'ID du nouveau rôle créé
                 final createdRole = roleProvider.roles.firstWhere(
                   (role) => role.name == newRole['name'],
                   orElse: () => null as dynamic,
@@ -655,7 +634,6 @@ class _RolesScreenState extends State<RolesScreen> {
                     _lastCreatedRoleId = createdRole.id;
                   });
 
-                  // Reset après 3 secondes
                   Future.delayed(const Duration(seconds: 3), () {
                     if (mounted) {
                       setState(() {

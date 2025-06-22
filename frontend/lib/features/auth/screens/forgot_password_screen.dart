@@ -1,4 +1,4 @@
-// lib/features/auth/screens/forgot_password_screen.dart
+// lib/features/auth/screens/forgot_password_screen.dart - VERSION CORRIGÉE
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:frontend/core/constants/primary_button.dart';
@@ -32,6 +32,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
 
+      // ✅ CORRIGÉ: Utiliser la méthode forgotPassword d'AuthProvider
       final success =
           await authProvider.forgotPassword(_emailController.text.trim());
 
@@ -112,6 +113,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // Icon
           Container(
             width: 80,
             height: 80,
@@ -126,6 +128,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
           ),
           const SizedBox(height: 24),
+
+          // Title
           const Text(
             'Reset your password',
             style: TextStyle(
@@ -136,6 +140,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
+
+          // Description
           const Text(
             'Enter your email address and we\'ll send you a link to reset your password.',
             style: TextStyle(
@@ -146,6 +152,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 32),
+
+          // Email Field
           CustomTextField(
             controller: _emailController,
             hintText: 'Email address',
@@ -167,6 +175,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             },
           ),
           const SizedBox(height: 32),
+
+          // Send Button
           SizedBox(
             width: double.infinity,
             child: PrimaryButton(
@@ -175,6 +185,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             ),
           ),
           const SizedBox(height: 16),
+
+          // Back to Login
           TextButton(
             onPressed: _isLoading ? null : () => Navigator.pop(context),
             child: const Text(
@@ -194,6 +206,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Success Icon
         Container(
           width: 80,
           height: 80,
@@ -208,6 +221,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ),
         ),
         const SizedBox(height: 24),
+
+        // Success Title
         const Text(
           'Email Sent!',
           style: TextStyle(
@@ -218,6 +233,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 16),
+
+        // Success Description
         Text(
           'We have sent a password reset link to ${_emailController.text}',
           style: const TextStyle(
@@ -228,6 +245,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 8),
+
+        // Additional Info
         const Text(
           'Check your inbox and follow the instructions.',
           style: TextStyle(
@@ -238,8 +257,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 32),
+
+        // Action Buttons
         Column(
           children: [
+            // Back to Login Button
             SizedBox(
               width: double.infinity,
               child: PrimaryButton(
@@ -248,10 +270,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               ),
             ),
             const SizedBox(height: 12),
+
+            // Resend Email Button
             TextButton(
               onPressed: () {
                 setState(() {
                   _emailSent = false;
+                  _isLoading = false;
                 });
               },
               child: const Text(

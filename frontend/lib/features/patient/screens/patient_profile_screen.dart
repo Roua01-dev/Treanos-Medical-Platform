@@ -1,7 +1,9 @@
-// lib/features/patient/screens/patient_profile_screen.dart - DESIGN OPTIMISÉ
+// lib/features/patient/screens/patient_profile_screen.dart - PARTIE 1
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/colors.dart';
 import 'package:frontend/core/constants/primary_button.dart';
+import 'package:frontend/core/services/session_manager.dart';
+import 'package:frontend/shared/widgets/permission_widget.dart';
 import 'package:frontend/features/patient/models/patient.dart';
 import 'package:frontend/features/patient/services/patient_service.dart';
 import 'package:frontend/features/consultation/services/consultation_service.dart';
@@ -15,7 +17,7 @@ class PatientProfileScreen extends StatefulWidget {
   final VoidCallback onBack;
   final VoidCallback onNewConsultation;
   final VoidCallback onViewConsultations;
-  final Function(String prescriptionId)? onEditPrescription; // 🆕 CALLBACK EDIT
+  final Function(String prescriptionId)? onEditPrescription;
 
   const PatientProfileScreen({
     super.key,
@@ -23,7 +25,7 @@ class PatientProfileScreen extends StatefulWidget {
     required this.onBack,
     required this.onNewConsultation,
     required this.onViewConsultations,
-    this.onEditPrescription, // 🆕 CALLBACK EDIT
+    this.onEditPrescription,
   });
 
   @override
@@ -35,6 +37,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
   final PatientService _patientService = PatientService();
   final ConsultationService _consultationService = ConsultationService();
   final PrescriptionService _prescriptionService = PrescriptionService();
+  final SessionManager _sessionManager = SessionManager();
 
   late TabController _tabController;
 
@@ -45,7 +48,17 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
   List<Prescription> _filteredPrescriptions = [];
   bool _isLoading = true;
 
-  // 🆕 SEARCH CONTROLLERS
+  // 🔒 PERMISSIONS
+  bool get _canViewConsultations =>
+      SessionPermissions(_sessionManager).canViewConsultations;
+  bool get _canCreateConsultation =>
+      SessionPermissions(_sessionManager).canCreateConsultation;
+  bool get _canViewPrescriptions =>
+      SessionPermissions(_sessionManager).canViewPrescriptions;
+  bool get _canCreatePrescription =>
+      SessionPermissions(_sessionManager).canCreatePrescription;
+
+  // Search controllers
   final TextEditingController _consultationSearchController =
       TextEditingController();
   final TextEditingController _prescriptionSearchController =
@@ -53,10 +66,40 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
   String _consultationSearchQuery = '';
   String _prescriptionSearchQuery = '';
 
+  // Calculer le nombre de tabs disponibles selon les permissions
+  int get _availableTabsCount {
+    int count = 1; // Information tab always available
+    if (_canViewConsultations) count++;
+    if (_canViewPrescriptions) count++;
+    return count;
+  }
+
+  List<Tab> get _availableTabs {
+    List<Tab> tabs = [
+      const Tab(
+          text: 'Information', icon: Icon(Icons.person_outline, size: 20)),
+    ];
+
+    // ✅ CORRECTION: Vérifier la permission avant d'ajouter le tab
+    if (_canViewConsultations) {
+      tabs.add(const Tab(
+          text: 'Consultations',
+          icon: Icon(Icons.event_note_outlined, size: 20)));
+    }
+
+    if (_canViewPrescriptions) {
+      tabs.add(const Tab(
+          text: 'Prescriptions',
+          icon: Icon(Icons.medication_outlined, size: 20)));
+    }
+
+    return tabs;
+  }
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: _availableTabsCount, vsync: this);
     _loadPatientData();
   }
 
@@ -72,18 +115,31 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
     setState(() => _isLoading = true);
     try {
       final patient = await _patientService.getPatientById(widget.patientId);
-      final consultations = await _consultationService
-          .getConsultationsByPatientId(widget.patientId);
 
+      List<Consultation> consultations = [];
       List<Prescription> allPrescriptions = [];
-      for (var consultation in consultations) {
+
+      // Charger les consultations seulement si l'utilisateur a la permission
+      if (_canViewConsultations) {
         try {
-          final prescriptions = await _prescriptionService
-              .getPrescriptionsByConsultation(consultation.id!);
-          allPrescriptions.addAll(prescriptions);
+          consultations = await _consultationService
+              .getConsultationsByPatientId(widget.patientId);
+
+          // Charger les prescriptions seulement si l'utilisateur a la permission
+          if (_canViewPrescriptions) {
+            for (var consultation in consultations) {
+              try {
+                final prescriptions = await _prescriptionService
+                    .getPrescriptionsByConsultation(consultation.id!);
+                allPrescriptions.addAll(prescriptions);
+              } catch (e) {
+                debugPrint(
+                    'Error loading prescriptions for consultation ${consultation.id}: $e');
+              }
+            }
+          }
         } catch (e) {
-          print(
-              'Error loading prescriptions for consultation ${consultation.id}: $e');
+          debugPrint('Error loading consultations: $e');
         }
       }
 
@@ -105,7 +161,6 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
     }
   }
 
-  // 🆕 FILTER METHODS
   void _filterConsultations(String query) {
     setState(() {
       _consultationSearchQuery = query;
@@ -191,10 +246,10 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
             ),
           ),
 
-          // 🔧 PATIENT HEADER OPTIMISÉ - PLUS COMPACT
+          // Patient header optimisé
           _buildOptimizedPatientHeader(),
 
-          // Enhanced Tabs
+          // Enhanced Tabs avec permissions
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
@@ -222,17 +277,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
                   const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
               unselectedLabelStyle:
                   const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
-              tabs: const [
-                Tab(
-                    text: 'Information',
-                    icon: Icon(Icons.person_outline, size: 20)),
-                Tab(
-                    text: 'Consultations',
-                    icon: Icon(Icons.event_note_outlined, size: 20)),
-                Tab(
-                    text: 'Prescriptions',
-                    icon: Icon(Icons.medication_outlined, size: 20)),
-              ],
+              tabs: _availableTabs,
             ),
           ),
 
@@ -261,11 +306,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
                 ),
                 child: TabBarView(
                   controller: _tabController,
-                  children: [
-                    _buildPatientInfoTab(),
-                    _buildConsultationsTabWithSearch(), // 🆕 AVEC SEARCH
-                    _buildPrescriptionsTabWithSearch(), // 🆕 AVEC SEARCH
-                  ],
+                  children: _buildTabViews(),
                 ),
               ),
             ),
@@ -275,11 +316,25 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
     );
   }
 
-  // 🔧 HEADER PATIENT OPTIMISÉ - PLUS COMPACT
+  List<Widget> _buildTabViews() {
+    List<Widget> views = [_buildPatientInfoTab()];
+
+    // ✅ IMPORTANT: Ajouter les vues seulement si les permissions correspondent
+    if (_canViewConsultations) {
+      views.add(_buildConsultationsTabWithSearch());
+    }
+
+    if (_canViewPrescriptions) {
+      views.add(_buildPrescriptionsTabWithSearch());
+    }
+
+    return views;
+  }
+
   Widget _buildOptimizedPatientHeader() {
     return Container(
       margin: const EdgeInsets.all(16),
-      padding: const EdgeInsets.all(20), // Réduit de 24 à 20
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
@@ -300,7 +355,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
       ),
       child: Row(
         children: [
-          // Avatar plus petit
+          // Avatar
           Container(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -313,21 +368,21 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
               ],
             ),
             child: CircleAvatar(
-              radius: 35, // Réduit de 45 à 35
+              radius: 35,
               backgroundColor: Colors.white,
               child: Text(
                 _patient!.firstName[0] + _patient!.lastName[0],
                 style: const TextStyle(
-                  fontSize: 22, // Réduit de 28 à 22
+                  fontSize: 22,
                   fontWeight: FontWeight.bold,
                   color: AppColors.primary,
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 20), // Réduit de 24 à 20
+          const SizedBox(width: 20),
 
-          // Patient Info plus compact
+          // Patient Info
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,42 +390,42 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
                 Text(
                   _patient!.fullName,
                   style: const TextStyle(
-                    fontSize: 22, // Réduit de 26 à 22
+                    fontSize: 22,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 4), // Réduit de 6 à 4
+                const SizedBox(height: 4),
                 Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 3), // Réduit
+                          horizontal: 6, vertical: 3),
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(10), // Réduit
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         '${_patient!.age} years old',
                         style: const TextStyle(
-                          fontSize: 12, // Réduit de 14 à 12
+                          fontSize: 12,
                           color: Colors.white,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6), // Réduit de 8 à 6
+                    const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 3), // Réduit
+                          horizontal: 6, vertical: 3),
                       decoration: BoxDecoration(
                         color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(10), // Réduit
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         _patient!.gender,
                         style: const TextStyle(
-                          fontSize: 12, // Réduit de 14 à 12
+                          fontSize: 12,
                           color: Colors.white,
                           fontWeight: FontWeight.w500,
                         ),
@@ -378,17 +433,17 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
                     ),
                   ],
                 ),
-                const SizedBox(height: 8), // Réduit de 12 à 8
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     const Icon(Icons.email_outlined,
-                        color: Colors.white70, size: 14), // Réduit de 16 à 14
-                    const SizedBox(width: 4), // Réduit de 6 à 4
+                        color: Colors.white70, size: 14),
+                    const SizedBox(width: 4),
                     Flexible(
                       child: Text(
                         _patient!.email,
                         style: const TextStyle(
-                          fontSize: 12, // Réduit de 14 à 12
+                          fontSize: 12,
                           color: Colors.white70,
                         ),
                         overflow: TextOverflow.ellipsis,
@@ -400,34 +455,37 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
             ),
           ),
 
-          // Bouton d'action plus compact
-          Container(
-            decoration: BoxDecoration(
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: ElevatedButton.icon(
-              onPressed: widget.onNewConsultation,
-              icon: const Icon(Icons.add, size: 16), // Réduit de 20 à 16
-              label: const Text(
-                'New',
-                style: TextStyle(
-                    fontSize: 11, fontWeight: FontWeight.w600), // Réduit
+          // 🔒 Bouton New Consultation avec permission
+          PermissionWidget(
+            permission: 'create_consultation',
+            hideIfNoPermission: true,
+            child: Container(
+              decoration: BoxDecoration(
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.1),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: AppColors.primary,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 12, vertical: 8), // Réduit
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10), // Réduit de 12 à 10
+              child: ElevatedButton.icon(
+                onPressed: widget.onNewConsultation,
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text(
+                  'New',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                 ),
-                elevation: 0,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.primary,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  elevation: 0,
+                ),
               ),
             ),
           ),
@@ -467,27 +525,34 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
           ],
           const SizedBox(height: 20),
           _buildInfoCard('Statistics', [
-            _buildInfoRow(
-                'Total Consultations', '${_recentConsultations.length}'),
-            _buildInfoRow('Active Prescriptions',
-                '${_recentPrescriptions.where((p) => p.prescriptionInfo.status == 'Active').length}'),
-            _buildInfoRow(
-                'Last Visit',
-                _recentConsultations.isNotEmpty
-                    ? DateFormat('dd/MM/yyyy')
-                        .format(_recentConsultations.first.date)
-                    : 'None'),
+            // 🔒 Afficher les statistiques selon les permissions
+            if (_canViewConsultations)
+              _buildInfoRow(
+                  'Total Consultations', '${_recentConsultations.length}'),
+            if (_canViewPrescriptions)
+              _buildInfoRow('Active Prescriptions',
+                  '${_recentPrescriptions.where((p) => p.prescriptionInfo.status == 'Active').length}'),
+            if (_canViewConsultations && _recentConsultations.isNotEmpty)
+              _buildInfoRow(
+                  'Last Visit',
+                  DateFormat('dd/MM/yyyy')
+                      .format(_recentConsultations.first.date))
+            else if (!_canViewConsultations)
+              _buildInfoRow('Last Visit', 'No access to consultation data'),
+            if (!_canViewConsultations && !_canViewPrescriptions)
+              _buildInfoRow('Statistics', 'Limited access to patient data'),
           ]),
         ],
       ),
     );
   }
 
-  // 🆕 TAB CONSULTATIONS AVEC SEARCH
+// lib/features/patient/screens/patient_profile_screen.dart - PARTIE 2 (CONTINUATION)
+
   Widget _buildConsultationsTabWithSearch() {
     return Column(
       children: [
-        // 🆕 BARRE DE RECHERCHE
+        // Search bar
         Container(
           padding: const EdgeInsets.all(16),
           child: TextField(
@@ -520,7 +585,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
           ),
         ),
 
-        // Header avec statistiques
+        // Header
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Row(
@@ -534,12 +599,17 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
                   color: Color(0xFF2E3440),
                 ),
               ),
-              TextButton.icon(
-                onPressed: widget.onViewConsultations,
-                icon: const Icon(Icons.visibility_outlined, size: 16),
-                label: const Text('View All'),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.primary,
+              // 🔒 View All button avec permission
+              PermissionWidget(
+                permission: 'view_consultation',
+                hideIfNoPermission: true,
+                child: TextButton.icon(
+                  onPressed: widget.onViewConsultations,
+                  icon: const Icon(Icons.visibility_outlined, size: 16),
+                  label: const Text('View All'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                  ),
                 ),
               ),
             ],
@@ -575,11 +645,10 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
     );
   }
 
-  // 🆕 TAB PRESCRIPTIONS AVEC SEARCH
   Widget _buildPrescriptionsTabWithSearch() {
     return Column(
       children: [
-        // 🆕 BARRE DE RECHERCHE
+        // Search bar
         Container(
           padding: const EdgeInsets.all(16),
           child: TextField(
@@ -1081,11 +1150,12 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
             ),
           ],
 
-          // Actions
+          // Actions avec permissions
           const SizedBox(height: 16),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
+              // 🔒 View Details - toujours visible si on peut voir les prescriptions
               TextButton.icon(
                 onPressed: () => _viewPrescriptionDetails(prescription),
                 icon: const Icon(Icons.visibility_outlined, size: 16),
@@ -1095,20 +1165,30 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
                   textStyle: const TextStyle(fontSize: 12),
                 ),
               ),
-              // 🆕 BOUTON EDIT PRESCRIPTION
-              if (widget.onEditPrescription != null &&
-                  prescription.prescriptionInfo.status != 'Completed') ...[
-                const SizedBox(width: 8),
-                TextButton.icon(
-                  onPressed: () => widget.onEditPrescription!(prescription.id!),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Edit'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.orange,
-                    textStyle: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ],
+
+              // 🔒 Edit Prescription - seulement si permission update_prescription
+              PermissionWidget(
+                permission: 'update_prescription',
+                hideIfNoPermission: true,
+                child: widget.onEditPrescription != null &&
+                        prescription.prescriptionInfo.status != 'Completed'
+                    ? Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: TextButton.icon(
+                          onPressed: () =>
+                              widget.onEditPrescription!(prescription.id!),
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          label: const Text('Edit'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.orange,
+                            textStyle: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+
+              // Print button - visible si prescription active
               if (prescription.prescriptionInfo.status == 'Active') ...[
                 const SizedBox(width: 8),
                 TextButton.icon(
@@ -1424,3 +1504,5 @@ class _PatientProfileScreenState extends State<PatientProfileScreen>
     );
   }
 }
+
+// FIN DE LA PARTIE 2 - Code complet terminé

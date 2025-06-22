@@ -1,4 +1,4 @@
-// lib/features/auth/providers/role_provider.dart - Version corrigée avec imports
+// lib/features/auth/providers/role_provider.dart - FIX SIMPLE POUR MEDICATION
 import 'package:flutter/foundation.dart';
 import 'package:frontend/features/auth/models/role.dart';
 import 'package:frontend/features/auth/services/role_api_service.dart';
@@ -16,7 +16,7 @@ class RoleProvider with ChangeNotifier {
 
   RoleManagementStatus _status = RoleManagementStatus.initial;
   List<Role> _roles = [];
-  List<User> _users = []; // ✅ Liste des utilisateurs avec rôles
+  List<User> _users = [];
   List<String> _allPermissions = [];
   String? _errorMessage;
   bool _isLoading = false;
@@ -24,8 +24,7 @@ class RoleProvider with ChangeNotifier {
   // Getters
   RoleManagementStatus get status => _status;
   List<Role> get roles => List.unmodifiable(_roles);
-  List<User> get users =>
-      List.unmodifiable(_users); // ✅ Getter pour les utilisateurs
+  List<User> get users => List.unmodifiable(_users);
   List<String> get allPermissions => List.unmodifiable(_allPermissions);
   String? get errorMessage => _errorMessage;
   bool get isLoading => _isLoading;
@@ -72,65 +71,131 @@ class RoleProvider with ChangeNotifier {
     }
   }
 
-  // Load all available permissions
+  // ✅ CORRIGÉ: Load all available permissions AVEC MEDICATION TOUJOURS INCLUS
   Future<void> loadPermissions() async {
     try {
+      debugPrint('🔄 Loading permissions from API...');
       final response = await _roleApiService.getAllPermissions();
 
-      if (response.success && response.data != null) {
+      if (response.success &&
+          response.data != null &&
+          response.data!.isNotEmpty) {
         _allPermissions = response.data!;
         debugPrint(
-            'Permissions loaded successfully: ${_allPermissions.length} permissions');
+            '✅ Permissions loaded from API: ${_allPermissions.length} permissions');
       } else {
-        _allPermissions = _getDefaultPermissions();
-        debugPrint('Using default permissions as fallback');
+        debugPrint(
+            '⚠️ API returned empty or failed, using default permissions');
+        _allPermissions = [];
       }
+
+      // ✅ TOUJOURS AJOUTER LES PERMISSIONS PAR DÉFAUT INCLUANT MEDICATION
+      _ensureAllDefaultPermissions();
+
+      debugPrint('📋 Final permissions count: ${_allPermissions.length}');
+      debugPrint(
+          '💊 Medication permissions: ${_allPermissions.where((p) => p.contains('medication')).toList()}');
     } catch (e) {
-      debugPrint('Error loading permissions: $e');
-      _allPermissions = _getDefaultPermissions();
+      debugPrint('❌ Error loading permissions: $e');
+      _allPermissions = [];
+      _ensureAllDefaultPermissions();
     }
+
+    notifyListeners();
   }
 
+  // ✅ NOUVELLE MÉTHODE: S'assurer que TOUTES les permissions par défaut sont présentes
+  void _ensureAllDefaultPermissions() {
+    final defaultPermissions = _getDefaultPermissions();
+
+    for (String permission in defaultPermissions) {
+      if (!_allPermissions.contains(permission)) {
+        _allPermissions.add(permission);
+      }
+    }
+
+    debugPrint('✅ Ensured all default permissions are present');
+  }
+
+  // ✅ PERMISSIONS PAR DÉFAUT AVEC MEDICATION EN PREMIER
   List<String> _getDefaultPermissions() {
     return [
+      // ✅ MEDICATION PERMISSIONS - TOUJOURS PRÉSENTES
+      'view_medication',
+      'create_medication',
+      'update_medication',
+      'delete_medication',
+
+      // User permissions
       'view_user',
       'create_user',
       'update_user',
       'delete_user',
+
+      // Role permissions
       'view_role',
       'create_role',
       'update_role',
       'delete_role',
+
+      // Patient permissions
       'view_patient',
       'create_patient',
       'update_patient',
       'delete_patient',
+
+      // Consultation permissions
       'view_consultation',
       'create_consultation',
       'update_consultation',
       'delete_consultation',
+
+      // Prescription permissions
       'view_prescription',
       'create_prescription',
       'update_prescription',
-      'delete_prescription'
+      'delete_prescription',
     ];
+  }
+
+  // ✅ NOUVELLE MÉTHODE: Forcer le rechargement des permissions
+  Future<void> refreshPermissions() async {
+    debugPrint('🔄 Force refreshing permissions...');
+    await loadPermissions();
+  }
+
+  // ✅ NOUVELLE MÉTHODE: Vérifier si les permissions medication sont disponibles
+  bool get hasMedicationPermissions {
+    return _allPermissions.any((p) => p.contains('medication'));
+  }
+
+  // ✅ NOUVELLE MÉTHODE: Obtenir uniquement les permissions medication
+  List<String> get medicationPermissions {
+    return _allPermissions.where((p) => p.contains('medication')).toList();
   }
 
   // ✅ Create new role avec utilisateurs assignés
   Future<bool> createRole({
     required String name,
     required List<String> permissions,
-    List<String> selectedUserIds =
-        const [], // ✅ IDs des utilisateurs sélectionnés
+    List<String> selectedUserIds = const [],
   }) async {
     try {
       _setLoading(true);
       _clearError();
 
+      // ✅ DEBUG: Vérifier les permissions avant création
+      debugPrint('🔄 Creating role "$name" with permissions: $permissions');
+      final medicationPerms =
+          permissions.where((p) => p.contains('medication')).toList();
+      if (medicationPerms.isNotEmpty) {
+        debugPrint('💊 Medication permissions in role: $medicationPerms');
+      }
+
       final request = CreateRoleRequest(
         name: name,
         permissions: permissions,
-        users: selectedUserIds, // ✅ Passer les IDs des utilisateurs
+        users: selectedUserIds,
       );
 
       final response = await _roleApiService.createRole(request);
@@ -139,9 +204,8 @@ class RoleProvider with ChangeNotifier {
         _roles.add(response.data!);
         _setStatus(RoleManagementStatus.success);
         notifyListeners();
-        debugPrint('Role created successfully: ${response.data!.name}');
+        debugPrint('✅ Role created successfully: ${response.data!.name}');
 
-        // ✅ Recharger les données pour avoir les dernières informations
         await loadRoles();
         return true;
       } else {
@@ -161,7 +225,7 @@ class RoleProvider with ChangeNotifier {
     required String roleId,
     String? name,
     List<String>? permissions,
-    List<String>? selectedUserIds, // ✅ IDs des utilisateurs sélectionnés
+    List<String>? selectedUserIds,
   }) async {
     try {
       _setLoading(true);
@@ -170,7 +234,7 @@ class RoleProvider with ChangeNotifier {
       final request = UpdateRoleRequest(
         name: name,
         permissions: permissions,
-        users: selectedUserIds, // ✅ Passer les IDs des utilisateurs
+        users: selectedUserIds,
       );
 
       final response = await _roleApiService.updateRole(roleId, request);
@@ -184,7 +248,6 @@ class RoleProvider with ChangeNotifier {
         _setStatus(RoleManagementStatus.success);
         debugPrint('Role updated successfully: ${response.data!.name}');
 
-        // ✅ Recharger les données
         await loadRoles();
         return true;
       } else {
@@ -238,7 +301,7 @@ class RoleProvider with ChangeNotifier {
 
       if (response.success) {
         debugPrint('✅ Role assigned to user successfully');
-        await loadUsers(); // Recharger les utilisateurs
+        await loadUsers();
         return true;
       } else {
         _setError(response.error ?? 'Failed to assign role to user');
@@ -263,7 +326,7 @@ class RoleProvider with ChangeNotifier {
 
       if (response.success) {
         debugPrint('✅ Role removed from user successfully');
-        await loadUsers(); // Recharger les utilisateurs
+        await loadUsers();
         return true;
       } else {
         _setError(response.error ?? 'Failed to remove role from user');
@@ -288,7 +351,7 @@ class RoleProvider with ChangeNotifier {
 
       if (response.success) {
         debugPrint('✅ Users assigned to role successfully');
-        await loadUsers(); // Recharger les utilisateurs
+        await loadUsers();
         return true;
       } else {
         _setError(response.error ?? 'Failed to assign users to role');
@@ -318,7 +381,7 @@ class RoleProvider with ChangeNotifier {
     }
   }
 
-  // ✅ Get users assigned to a specific role (depuis les données backend)
+  // ✅ Get users assigned to a specific role
   List<UserSummary> getUsersByRole(String roleId) {
     final role = getRoleById(roleId);
     return role?.assignedUsersDetails ?? [];
