@@ -14,6 +14,9 @@
 // module.exports = router;
 
 
+
+
+
 // routes/prescriptionRoutes.js
 const express = require('express');
 const router = express.Router();
@@ -41,6 +44,11 @@ router.post('/',
 router.get('/', 
   hasPermission(PRESCRIPTION.VIEW), 
   prescriptionController.getAllPrescriptions);
+
+  
+  router.get('/consultation/:consultationId', 
+  hasPermission(PRESCRIPTION.VIEW), 
+  prescriptionController.getPrescriptionsByConsultation);
 
 router.get('/search', 
   hasPermission(PRESCRIPTION.SEARCH), 

@@ -70,8 +70,8 @@ class _SidebarMenuState extends State<SidebarMenu> {
   Widget _buildMenuItems() {
     final menuItems = [
       _MenuItem('Dashboard', Icons.dashboard_outlined),
-      _MenuItem('Appointment', 'assets/icons/global/appointment.png'),
       _MenuItem('Patient', 'assets/icons/global/patient_icon.png'),
+      _MenuItem('Consultation', Icons.medical_services_outlined),
       _MenuItem('Medications', 'assets/icons/global/medication_icon.png'),
       _MenuItem('Settings', Icons.settings, subItems: [
         _SubMenuItem('Account Information', Icons.account_circle),

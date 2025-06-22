@@ -1,7 +1,7 @@
 const { body, query, validationResult } = require('express-validator');
 
 exports.prescriptionValidationRules = () => [
-  body('prescriber').notEmpty().isMongoId(),
+ // body('prescriber').notEmpty().isMongoId(),
   body('prescriptionInfo.type').isIn(['Regular', 'Emergency', 'Hospital', 'Discharge', 'Renewal']),
   body('prescriptionInfo.status').optional().isIn(['Active', 'Completed', 'Cancelled', 'Expired', 'Pending']),
   body('prescriptionInfo.date').isISO8601(),

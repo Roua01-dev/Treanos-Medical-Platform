@@ -8,10 +8,11 @@ class AppFormField extends StatelessWidget {
   final TextInputType? keyboardType;
   final String? Function(String?)? validator;
   final void Function(String?)? onChanged;
+  final void Function(String)? onFieldSubmitted; // ✅ added
   final Widget? suffixIcon;
   final bool readOnly;
   final void Function()? onTap;
-  final bool obscureText; // Nouvelle propriété
+  final bool obscureText;
 
   const AppFormField({
     super.key,
@@ -21,10 +22,11 @@ class AppFormField extends StatelessWidget {
     this.keyboardType,
     this.validator,
     this.onChanged,
+    this.onFieldSubmitted, // ✅ added
     this.suffixIcon,
     this.readOnly = false,
-    this.onTap, //required bool obscureText,
-    this.obscureText = false, // Valeur par défaut à false
+    this.onTap,
+    this.obscureText = false,
   });
 
   @override
@@ -43,6 +45,7 @@ class AppFormField extends StatelessWidget {
                 ? (v) => v?.isEmpty ?? true ? 'This field is required' : null
                 : null),
         onChanged: onChanged,
+        onFieldSubmitted: onFieldSubmitted, // ✅ added
       ),
     );
   }

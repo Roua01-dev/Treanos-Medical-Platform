@@ -12,7 +12,10 @@ exports.createConsultation = [
   validate,
   async (req, res, next) => {
     try {
-      const consultation = await consultationService.createConsultation(req.body);
+      // Extract the Authorization header to pass to the service
+      const authToken = req.headers.authorization;
+      
+      const consultation = await consultationService.createConsultation(req.body, authToken);
       logger.info(`Consultation created: ${consultation._id}`);
       res.status(201).json(consultation);
     } catch (error) {
@@ -105,9 +108,6 @@ exports.searchConsultations = async (req, res, next) => {
   }
 };
 
-// Ajoutez temporairement dans consultationController.js
-
-
 exports.filterConsultations = [
   filterValidationRules(),
   validate,
@@ -120,7 +120,6 @@ exports.filterConsultations = [
     }
   }
 ];
-
 
 exports.exportConsultationAsPDF = async (req, res, next) => {
   try {

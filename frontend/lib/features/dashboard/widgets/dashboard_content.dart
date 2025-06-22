@@ -1,20 +1,47 @@
+// lib/features/dashboard/widgets/dashboard_content.dart - FINAL CLEAN VERSION
 import 'dart:async';
-
 import 'package:flutter/material.dart';
+import 'package:frontend/core/constants/colors.dart';
 import 'package:frontend/core/models/user.dart';
+import 'package:frontend/features/patient/providers/patient_provider.dart';
+import 'package:frontend/features/consultation/providers/consultation_provider.dart';
+import 'package:frontend/features/prescription/providers/prescription_provider.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 
 class DashboardContent extends StatefulWidget {
   final User user;
+  final Function(String)? onNavigate;
 
-  const DashboardContent({super.key, required this.user});
+  const DashboardContent({
+    super.key,
+    required this.user,
+    this.onNavigate,
+  });
+
   @override
   State<DashboardContent> createState() => _DashboardContentState();
 }
 
 class _DashboardContentState extends State<DashboardContent> {
-  late String _formattedDate;
-  late String _formattedTime;
+  String _formattedDate = '';
+  String _formattedTime = '';
   late Timer _timer;
+  bool _isLoading = true;
+
+  // Statistics data with default values
+  int _totalPatients = 0;
+  int _monthlyPatients = 0;
+  int _totalConsultations = 0; // 🆕 Total consultations
+  int _todayConsultations = 0;
+  int _recentConsultations = 0;
+  int _monthlyConsultations = 0;
+  int _activePrescriptions = 0;
+  int _pendingPrescriptions = 0;
+  List<dynamic> _recentPatients = [];
+  List<dynamic> _todayAppointments = [];
+  List<dynamic> _recentAppointments = [];
+  List<dynamic> _urgentCases = [];
 
   @override
   void initState() {
@@ -22,15 +49,147 @@ class _DashboardContentState extends State<DashboardContent> {
     _updateTime();
     _timer =
         Timer.periodic(const Duration(minutes: 1), (Timer t) => _updateTime());
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadDashboardData();
+    });
   }
 
   void _updateTime() {
     final now = DateTime.now();
     setState(() {
-      _formattedDate = "${now.day}/${now.month}/${now.year}";
+      _formattedDate = DateFormat('EEEE, dd MMMM yyyy').format(now);
       _formattedTime =
           "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
     });
+  }
+
+  Future<void> _loadDashboardData() async {
+    if (!mounted) return;
+
+    setState(() => _isLoading = true);
+
+    try {
+      final hasPatientProvider =
+          Provider.of<PatientProvider?>(context, listen: false) != null;
+      final hasConsultationProvider =
+          Provider.of<ConsultationProvider?>(context, listen: false) != null;
+      final hasPrescriptionProvider =
+          Provider.of<PrescriptionProvider?>(context, listen: false) != null;
+
+      // Load Patient Data
+      if (hasPatientProvider) {
+        final patientProvider =
+            Provider.of<PatientProvider>(context, listen: false);
+        await patientProvider.loadPatients();
+
+        final patients = patientProvider.patients;
+        final now = DateTime.now();
+        final startOfMonth = DateTime(now.year, now.month, 1);
+
+        setState(() {
+          _totalPatients = patients.length;
+          _monthlyPatients = patients
+              .where((p) =>
+                  p.dateOfRegistration != null &&
+                  p.dateOfRegistration!.isAfter(startOfMonth))
+              .length;
+
+          final sortedPatients = List.from(patients);
+          sortedPatients.sort((a, b) => (b.dateOfRegistration ?? DateTime.now())
+              .compareTo(a.dateOfRegistration ?? DateTime.now()));
+          _recentPatients = sortedPatients.take(5).toList();
+        });
+      }
+
+      // Load Consultation Data
+      if (hasConsultationProvider) {
+        final consultationProvider =
+            Provider.of<ConsultationProvider>(context, listen: false);
+        await consultationProvider.loadConsultations();
+
+        final consultations = consultationProvider.consultations;
+        final now = DateTime.now();
+        final startOfMonth = DateTime(now.year, now.month, 1);
+        final endOfMonth = DateTime(now.year, now.month + 1, 1);
+        final startOfToday = DateTime(now.year, now.month, now.day);
+        final startOfTomorrow = startOfToday.add(const Duration(days: 1));
+        final threeDaysAgo = now.subtract(const Duration(days: 3));
+
+        final monthlyConsultationsList = consultations.where((c) {
+          final isInMonth =
+              c.date.isAfter(startOfMonth) && c.date.isBefore(endOfMonth);
+          return isInMonth;
+        }).toList();
+
+        final todayConsultationsList = consultations.where((c) {
+          final isToday =
+              c.date.isAfter(startOfToday) && c.date.isBefore(startOfTomorrow);
+          return isToday;
+        }).toList();
+
+        final recentConsultationsList = consultations.where((c) {
+          final isRecent = c.date.isAfter(threeDaysAgo);
+          return isRecent;
+        }).toList();
+
+        final urgentCasesList = consultations.where((c) {
+          final isUrgent = c.isEmergency == true ||
+              c.type.toLowerCase().contains('emergency') ||
+              c.status == 'InProgress';
+          return isUrgent;
+        }).toList();
+
+        setState(() {
+          _totalConsultations = consultations.length; // 🆕 Total consultations
+          _monthlyConsultations = monthlyConsultationsList.length;
+          _todayConsultations = todayConsultationsList.length;
+          _recentConsultations = recentConsultationsList.length;
+          _urgentCases = urgentCasesList;
+
+          if (todayConsultationsList.isEmpty) {
+            _todayAppointments = recentConsultationsList.take(3).toList();
+            _recentAppointments = recentConsultationsList;
+          } else {
+            _todayAppointments = todayConsultationsList;
+            _recentAppointments = recentConsultationsList;
+          }
+        });
+      }
+
+      // Load Prescription Data
+      if (hasPrescriptionProvider) {
+        final prescriptionProvider =
+            Provider.of<PrescriptionProvider>(context, listen: false);
+        await prescriptionProvider.loadPrescriptions();
+
+        final prescriptions = prescriptionProvider.prescriptions;
+
+        setState(() {
+          _activePrescriptions = prescriptions
+              .where((p) => p.prescriptionInfo.status.toLowerCase() == 'active')
+              .length;
+          _pendingPrescriptions = prescriptions
+              .where(
+                  (p) => p.prescriptionInfo.status.toLowerCase() == 'pending')
+              .length;
+        });
+      }
+
+      setState(() => _isLoading = false);
+    } catch (e) {
+      setState(() => _isLoading = false);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error loading dashboard data: $e'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -42,76 +201,158 @@ class _DashboardContentState extends State<DashboardContent> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: Colors.white,
+      color: Colors.grey[50],
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const SizedBox(
-              height: 16,
-            ),
-            _buildHeader(context),
-            const SizedBox(height: 24),
-            _buildStatsGrid(),
-            const SizedBox(height: 24),
-            _buildWaitingPatients(),
+            _buildHeader(),
+            const SizedBox(height: 20),
+            if (_isLoading)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else ...[
+              _buildStatsGrid(),
+              const SizedBox(height: 20),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth > 1200) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: Column(
+                            children: [
+                              _buildTodaySchedule(),
+                              const SizedBox(height: 20),
+                              _buildRecentPatients(),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              _buildQuickActions(),
+                              const SizedBox(height: 20),
+                              _buildUrgentCases(),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  } else {
+                    return Column(
+                      children: [
+                        _buildQuickActions(),
+                        const SizedBox(height: 20),
+                        _buildTodaySchedule(),
+                        const SizedBox(height: 20),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: _buildRecentPatients()),
+                            const SizedBox(width: 16),
+                            Expanded(child: _buildUrgentCases()),
+                          ],
+                        ),
+                      ],
+                    );
+                  }
+                },
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildHeader() {
     return Container(
-      width: 2000,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        gradient: LinearGradient(
+          colors: [AppColors.primary, AppColors.primary.withOpacity(0.8)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.grey.withOpacity(0.2),
-            spreadRadius: 2,
-            blurRadius: 8,
-            offset: const Offset(0, 4),
+            color: AppColors.primary.withOpacity(0.3),
+            blurRadius: 15,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          // 🔵 Boîte de date/heure en haut
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    '$_formattedDate • $_formattedTime',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Good morning Dr. ${widget.user.lastname}',
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Your medical dashboard with all essential information.',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.white.withOpacity(0.9),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFE0F2FE),
-              borderRadius: BorderRadius.circular(8),
+              color: Colors.white.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Text(
-              'Today: $_formattedDate — $_formattedTime',
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: Color.fromARGB(255, 2, 2, 2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Good Day ${widget.user.firstname}',
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: Colors.black,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Deliver exceptional care. Quick access to patient records, appointments, and diagnostics, all in one secure environment.',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey[700],
+            child: Column(
+              children: [
+                const Icon(Icons.local_hospital, color: Colors.white, size: 28),
+                const SizedBox(height: 6),
+                Text(
+                  'Clinic',
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.9),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -123,276 +364,786 @@ class _DashboardContentState extends State<DashboardContent> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Monthly Patient, Visit Stats',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: Colors.black87,
-          ),
-        ),
-        const SizedBox(height: 16),
         Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Expanded(
-              child: _buildStatCardWithCircle(
-                value: 70,
-                total: 100,
-                title: 'Patients',
-                description:
-                    'You\'ve provided care for 70 unique patients this month',
+            const Text(
+              'Clinic Statistics',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF2E3440),
               ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: _buildStatCardWithCircle(
-                value: 60,
-                total: 100,
-                title: 'Appointments',
-                description:
-                    '60 consultations have been successfully completed',
-              ),
+            TextButton.icon(
+              onPressed: _loadDashboardData,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Refresh'),
+              style: TextButton.styleFrom(foregroundColor: AppColors.primary),
             ),
           ],
+        ),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth > 800) {
+              return Row(
+                children: [
+                  Expanded(
+                      child: _buildStatCard(
+                          'Total Patients',
+                          '$_totalPatients',
+                          '+$_monthlyPatients this month',
+                          Icons.people_outline,
+                          AppColors.primary,
+                          _monthlyPatients > 0 ? 'up' : 'stable')),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: _buildStatCard(
+                          'Total Consultations',
+                          '$_totalConsultations', // 🆕 Fixed variable
+                          '+$_monthlyConsultations this month',
+                          Icons.event_note_outlined,
+                          Colors.blue,
+                          _monthlyConsultations > 0 ? 'up' : 'stable')),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: _buildStatCard(
+                          'Prescriptions',
+                          '$_activePrescriptions',
+                          '$_pendingPrescriptions pending',
+                          Icons.medication_outlined,
+                          Colors.orange,
+                          _pendingPrescriptions > 0 ? 'pending' : 'stable')),
+                ],
+              );
+            } else {
+              return Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                          child: _buildStatCard(
+                              'Patients',
+                              '$_totalPatients',
+                              '+$_monthlyPatients',
+                              Icons.people_outline,
+                              AppColors.primary,
+                              _monthlyPatients > 0 ? 'up' : 'stable')),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: _buildStatCard(
+                              'Consultations',
+                              '$_totalConsultations', // 🆕 Fixed variable
+                              '+$_monthlyConsultations',
+                              Icons.event_note_outlined,
+                              Colors.blue,
+                              _monthlyConsultations > 0 ? 'up' : 'stable')),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _buildStatCard(
+                      'Prescriptions',
+                      '$_activePrescriptions',
+                      '$_pendingPrescriptions pending',
+                      Icons.medication_outlined,
+                      Colors.orange,
+                      _pendingPrescriptions > 0 ? 'pending' : 'stable'),
+                ],
+              );
+            }
+          },
         ),
       ],
     );
   }
 
-  Widget _buildStatCardWithCircle({
-    required int value,
-    required int total,
-    required String title,
-    required String description,
-  }) {
+  Widget _buildStatCard(String title, String value, String subtitle,
+      IconData icon, Color color, String trend) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFEEF5FB), // bleu très clair
-        borderRadius: BorderRadius.circular(16),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.2)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Stack(
-            alignment: Alignment.center,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              SizedBox(
-                width: 60,
-                height: 60,
-                child: CircularProgressIndicator(
-                  value: value / total,
-                  strokeWidth: 6,
-                  backgroundColor: Colors.white,
-                  valueColor:
-                      const AlwaysStoppedAnimation<Color>(Color(0xFF4A90E2)),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
                 ),
+                child: Icon(icon, color: color, size: 20),
               ),
-              Text(
-                '$value',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
+              _buildTrendIcon(trend),
             ],
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  description,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.black54,
-                  ),
-                ),
-              ],
+          const SizedBox(height: 12),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+              color: color,
             ),
-          )
+          ),
+          const SizedBox(height: 2),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF2E3440),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.grey[600],
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildStatCard(
-      String value, String label, String description, Color backgroundColor) {
-    return Stack(
-      children: [
-        Container(
-          height: 140,
-          padding: const EdgeInsets.all(16),
+  Widget _buildTrendIcon(String trend) {
+    switch (trend) {
+      case 'up':
+        return Container(
+          padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: BorderRadius.circular(12),
+            color: Colors.green.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(6),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: const Icon(Icons.trending_up, color: Colors.green, size: 14),
+        );
+      case 'pending':
+        return Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: Colors.orange.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: const Icon(Icons.schedule, color: Colors.orange, size: 14),
+        );
+      default:
+        return Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: Colors.grey.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: const Icon(Icons.remove, color: Colors.grey, size: 14),
+        );
+    }
+  }
+
+  Widget _buildTodaySchedule() {
+    final bool hasToday = _todayConsultations > 0;
+    final String scheduleTitle =
+        hasToday ? 'Today\'s Consultations' : 'Recent Consultations';
+    final int displayCount =
+        hasToday ? _todayConsultations : _recentConsultations;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              const SizedBox(height: 20),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF4BA8E8),
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Icon(hasToday ? Icons.today : Icons.history,
+                    color: Colors.blue, size: 18),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  scheduleTitle,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2E3440),
+                  ),
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.black87,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                description,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey[700],
+                child: Text(
+                  '$displayCount',
+                  style: const TextStyle(
+                    color: Colors.blue,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 11,
+                  ),
                 ),
               ),
             ],
           ),
-        ),
-        Positioned(
-          top: 0,
-          left: 16,
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
-              color: Color(0xFF4BA8E8),
-              shape: BoxShape.circle,
+          const SizedBox(height: 12),
+          if (_todayAppointments.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.grey[50],
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Column(
+                children: [
+                  Icon(Icons.event_available, size: 40, color: Colors.grey),
+                  SizedBox(height: 8),
+                  Text(
+                    'No recent consultations',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  Text(
+                    'Quiet period',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...(_todayAppointments
+                .take(3)
+                .map((consultation) => _buildConsultationItem(consultation))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConsultationItem(dynamic consultation) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey[200]!),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: _getStatusColor(consultation.status).withOpacity(0.1),
+              borderRadius: BorderRadius.circular(4),
             ),
             child: Icon(
-              label == 'Patients' ? Icons.people : Icons.event,
-              color: Colors.white,
-              size: 20,
+              Icons.person,
+              color: _getStatusColor(consultation.status),
+              size: 14,
             ),
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildWaitingPatients() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Waiting Patients',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: Colors.black87,
-          ),
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          height: 260, // hauteur suffisante pour l'avatar + carte
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: 4,
-            separatorBuilder: (context, index) => const SizedBox(width: 20),
-            itemBuilder: (context, index) {
-              return _buildPatientCard();
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPatientCard() {
-    return Stack(
-      children: [
-        // Carte blanche
-        Padding(
-          padding: const EdgeInsets.only(top: 20), // Espace pour l'avatar
-          child: Container(
-            width: 180,
-            padding: const EdgeInsets.all(12),
-            margin: const EdgeInsets.only(top: 5), // Ajuster selon besoin
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 8,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: const Column(
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(height: 20), // Espace pour l'avatar
                 Text(
-                  'Cameron Williamson',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                SizedBox(height: 4),
-                Text('20 Years Old', style: TextStyle(color: Colors.black54)),
-                SizedBox(height: 8),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                          text: 'Disease: ',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      TextSpan(text: 'corona'),
-                    ],
+                  consultation.type,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
                   ),
                 ),
-                SizedBox(height: 4),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                          text: 'Status: ',
-                          style: TextStyle(fontWeight: FontWeight.bold)),
-                      TextSpan(text: 'Recovered'),
-                    ],
-                  ),
-                ),
-                SizedBox(height: 4),
                 Text(
-                  'Mar 20, 2025',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                  '${consultation.time} • ${DateFormat('dd/MM').format(consultation.date)}',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: Colors.grey[600],
+                  ),
                 ),
               ],
             ),
           ),
-        ),
-        // Avatar circulaire positionné au-dessus
-        Positioned(
-          top: 0,
-          left: 70, // Centré horizontalement (180/2 - 40/2 = 70)
-          child: Container(
-            width: 20,
-            height: 20,
-            decoration: const BoxDecoration(
-              color: Color.fromARGB(0, 49, 139, 223), // Couleur bleue du design
-              shape: BoxShape.circle,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: _getStatusColor(consultation.status),
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.person, color: Color(0xFF4BA8E8), size: 43),
+            child: Text(
+              consultation.status,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
+  }
+
+  Widget _buildRecentPatients() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Icon(Icons.person_add,
+                    color: AppColors.primary, size: 18),
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                'New Patients',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2E3440),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_recentPatients.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.grey[50],
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Center(
+                child: Column(
+                  children: [
+                    Icon(Icons.people_outline, size: 40, color: Colors.grey),
+                    SizedBox(height: 8),
+                    Text(
+                      'No new patients',
+                      style: TextStyle(color: Colors.grey, fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            ...(_recentPatients
+                .take(4)
+                .map((patient) => _buildPatientItem(patient))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPatientItem(dynamic patient) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey[200]!),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 16,
+            backgroundColor: AppColors.primary,
+            child: Text(
+              patient.firstName[0] + patient.lastName[0],
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  patient.fullName,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+                ),
+                Text(
+                  '${patient.age} years • ${patient.gender}',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: Colors.grey[600],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (patient.dateOfRegistration != null)
+            Text(
+              DateFormat('dd/MM').format(patient.dateOfRegistration!),
+              style: TextStyle(
+                fontSize: 10,
+                color: Colors.grey[500],
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickActions() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.purple.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child:
+                    const Icon(Icons.flash_on, color: Colors.purple, size: 18),
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                'Quick Actions',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2E3440),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildActionButton('New Patient', 'Add a patient', Icons.person_add,
+              AppColors.primary, () => _handleNavigation('Patient')),
+          const SizedBox(height: 8),
+          _buildActionButton(
+              'New Consultation',
+              'Create consultation',
+              Icons.add_circle_outline,
+              Colors.blue,
+              () => _handleNavigation('Consultation')),
+          const SizedBox(height: 8),
+          _buildActionButton(
+              'Medications',
+              'Manage medications',
+              Icons.medication,
+              Colors.orange,
+              () => _handleNavigation('Medications')),
+        ],
+      ),
+    );
+  }
+
+  void _handleNavigation(String destination) {
+    if (widget.onNavigate != null) {
+      widget.onNavigate!(destination);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Opening $destination...'),
+          backgroundColor: AppColors.primary,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Widget _buildActionButton(String title, String subtitle, IconData icon,
+      Color color, VoidCallback? onPressed) {
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.05),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withOpacity(0.2)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Icon(icon, color: color, size: 16),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                      color: color,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios, size: 12, color: Colors.grey[400]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUrgentCases() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Icon(Icons.priority_high,
+                    color: Colors.red, size: 18),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Urgent Cases',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2E3440),
+                  ),
+                ),
+              ),
+              if (_urgentCases.isNotEmpty)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${_urgentCases.length}',
+                    style: const TextStyle(
+                      color: Colors.red,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_urgentCases.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.green[50],
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Center(
+                child: Column(
+                  children: [
+                    Icon(Icons.check_circle, size: 40, color: Colors.green),
+                    SizedBox(height: 8),
+                    Text(
+                      'No urgent cases',
+                      style: TextStyle(
+                        color: Colors.green,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      'All good!',
+                      style: TextStyle(color: Colors.green, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            ...(_urgentCases
+                .take(3)
+                .map((case_) => _buildUrgentCaseItem(case_))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUrgentCaseItem(dynamic urgentCase) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.red[50],
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.red.withOpacity(0.3)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Colors.red.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Icon(
+              urgentCase.isEmergency == true ||
+                      urgentCase.type.toLowerCase().contains('emergency')
+                  ? Icons.local_hospital
+                  : Icons.warning,
+              color: Colors.red,
+              size: 14,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  urgentCase.type,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                    color: Colors.red,
+                  ),
+                ),
+                Text(
+                  urgentCase.status,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: Colors.grey[600],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            DateFormat('HH:mm').format(urgentCase.date),
+            style: const TextStyle(
+              fontSize: 10,
+              color: Colors.red,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _getStatusColor(String status) {
+    switch (status) {
+      case 'Completed':
+        return Colors.green;
+      case 'Scheduled':
+        return Colors.blue;
+      case 'InProgress':
+        return Colors.orange;
+      case 'Waiting':
+        return Colors.amber;
+      case 'Canceled':
+        return Colors.red;
+      default:
+        return Colors.grey;
+    }
   }
 }

@@ -22,6 +22,7 @@ exports.createPrescription = [
   }
 ];
 
+
 exports.getPrescriptionById = async (req, res, next) => {
   try {
     const prescription = await prescriptionService.getPrescriptionById(req.params.id);
@@ -34,6 +35,23 @@ exports.getPrescriptionById = async (req, res, next) => {
   }
 };
 
+
+exports.getPrescriptionsByConsultation = async (req, res, next) => {
+  try {
+    const consultationId = req.params.consultationId;
+    const prescriptions = await prescriptionService.getPrescriptionsByConsultation(consultationId);
+    
+    if (!prescriptions || prescriptions.length === 0) {
+      return res.status(200).json([]); // Retourner tableau vide au lieu de 404
+    }
+    
+    logger.info(`Retrieved ${prescriptions.length} prescriptions for consultation ${consultationId}`);
+    res.json(prescriptions);
+  } catch (error) {
+    logger.error(`Get prescriptions by consultation error: ${error.message}`);
+    next(error);
+  }
+};
 exports.getAllPrescriptions = async (req, res, next) => {
   try {
     const prescriptions = await prescriptionService.getAllPrescriptions();

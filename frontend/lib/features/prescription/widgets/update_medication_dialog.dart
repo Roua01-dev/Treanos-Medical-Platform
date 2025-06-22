@@ -7,11 +7,13 @@ import 'package:frontend/shared/widgets/forms/form_field.dart';
 class UpdateMedicationDialog extends StatefulWidget {
   final Map<String, dynamic> medication;
   final Function(Map<String, dynamic>) onUpdate;
+  final VoidCallback? onCancel;
 
   const UpdateMedicationDialog({
     super.key,
     required this.medication,
     required this.onUpdate,
+    this.onCancel,
   });
 
   @override
@@ -20,6 +22,35 @@ class UpdateMedicationDialog extends StatefulWidget {
 
 class _UpdateMedicationDialogState extends State<UpdateMedicationDialog> {
   final _formKey = GlobalKey<FormState>();
+  bool _isUpdating = false;
+
+  // List of valid options
+  final List<String> _formOptions = [
+    'Tablet',
+    'Capsule',
+    'Solution',
+    'Injection',
+    'Cream',
+    'Suppository',
+    'Suspension',
+    'Aerosol',
+    'Powder',
+    'Patch',
+    'Drops',
+    'Other'
+  ];
+
+  final List<String> _routeOptions = [
+    'Oral',
+    'Sublingual',
+    'Topical',
+    'IV',
+    'IM',
+    'SC',
+    'Rectal',
+    'Inhalation',
+    'Other'
+  ];
 
   // Contrôleurs
   late TextEditingController _nameController;
@@ -28,10 +59,10 @@ class _UpdateMedicationDialogState extends State<UpdateMedicationDialog> {
   late TextEditingController _brandNamesController;
   late TextEditingController _manufacturerNameController;
   late TextEditingController _manufacturerCountryController;
-  late TextEditingController _formController;
+  late String _selectedForm;
   late TextEditingController _ingredientController;
   late TextEditingController _strengthController;
-  late TextEditingController _routeController;
+  late String _selectedRoute;
   late TextEditingController _storageConditionsController;
   late TextEditingController _shelfLifeController;
   late TextEditingController _dosageController;
@@ -44,34 +75,52 @@ class _UpdateMedicationDialogState extends State<UpdateMedicationDialog> {
   }
 
   void _initializeControllers() {
-    _nameController =
-        TextEditingController(text: widget.medication['name'] ?? '');
-    _genericNameController =
-        TextEditingController(text: widget.medication['genericName'] ?? '');
-    _internalCodeController =
-        TextEditingController(text: widget.medication['code'] ?? '');
-    _brandNamesController =
-        TextEditingController(text: widget.medication['brandNames'] ?? '');
+    debugPrint(
+        'Initializing controllers with medication data: ${widget.medication}');
+
+    _nameController = TextEditingController(
+        text: widget.medication['name']?.toString() ?? '');
+    _genericNameController = TextEditingController(
+        text: widget.medication['genericName']?.toString() ?? '');
+    _internalCodeController = TextEditingController(
+        text: widget.medication['code']?.toString() ?? '');
+    _brandNamesController = TextEditingController(
+        text: widget.medication['brandNames']?.toString() ?? '');
     _manufacturerNameController = TextEditingController(
-        text: widget.medication['manufacturerName'] ?? '');
+        text: widget.medication['manufacturerName']?.toString() ??
+            widget.medication['manufacturer']?.toString() ??
+            '');
     _manufacturerCountryController = TextEditingController(
-        text: widget.medication['manufacturerCountry'] ?? '');
-    _formController =
-        TextEditingController(text: widget.medication['form'] ?? '');
-    _ingredientController =
-        TextEditingController(text: widget.medication['ingredient'] ?? '');
-    _strengthController =
-        TextEditingController(text: widget.medication['strength'] ?? '');
-    _dosageController =
-        TextEditingController(text: widget.medication['dosage'] ?? '');
-    _routeController =
-        TextEditingController(text: widget.medication['route'] ?? '');
+        text: widget.medication['manufacturerCountry']?.toString() ?? '');
+
+    // Handle invalid form values by defaulting to 'Tablet'
+    _selectedForm = widget.medication['form']?.toString() ?? 'Tablet';
+    if (!_formOptions.contains(_selectedForm)) {
+      _selectedForm = 'Tablet';
+    }
+
+    _ingredientController = TextEditingController(
+        text: widget.medication['ingredient']?.toString() ?? '');
+    _strengthController = TextEditingController(
+        text: widget.medication['strength']?.toString() ?? '');
+
+    // Handle invalid route values by defaulting to 'Oral'
+    _selectedRoute = widget.medication['route']?.toString() ?? 'Oral';
+    if (!_routeOptions.contains(_selectedRoute)) {
+      _selectedRoute = 'Oral';
+    }
+
+    _dosageController = TextEditingController(
+        text: widget.medication['dosage']?.toString() ?? '');
     _storageConditionsController = TextEditingController(
-        text: widget.medication['storageConditions'] ?? '');
-    _shelfLifeController =
-        TextEditingController(text: widget.medication['shelfLife'] ?? '');
+        text: widget.medication['storageConditions']?.toString() ?? '');
+    _shelfLifeController = TextEditingController(
+        text: widget.medication['shelfLife']?.toString() ?? '');
     _stockController = TextEditingController(
         text: widget.medication['stock']?.toString() ?? '0');
+
+    debugPrint('Stock value from medication: ${widget.medication['stock']}');
+    debugPrint('Stock controller text: ${_stockController.text}');
   }
 
   @override
@@ -87,150 +136,220 @@ class _UpdateMedicationDialogState extends State<UpdateMedicationDialog> {
     _brandNamesController.dispose();
     _manufacturerNameController.dispose();
     _manufacturerCountryController.dispose();
-    _formController.dispose();
     _ingredientController.dispose();
     _strengthController.dispose();
-    _routeController.dispose();
     _storageConditionsController.dispose();
     _shelfLifeController.dispose();
     _dosageController.dispose();
     _stockController.dispose();
   }
 
+  void _handleCancel() {
+    if (widget.onCancel != null) {
+      widget.onCancel!();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: AppColors.textWhite,
-      insetPadding: const EdgeInsets.all(20),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        width: MediaQuery.of(context).size.width * 0.8,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Update Medication',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textBlack,
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // 📌 IDENTIFICATION
-                _sectionTitle("Identification"),
-                const SizedBox(height: 8),
-                _rowFields([
-                  AppFormField(
-                    controller: _nameController,
-                    label: 'Name',
-                    required: true,
-                  ),
-                  AppFormField(
-                    controller: _genericNameController,
-                    label: 'Generic Name',
-                  ),
-                ]),
-                const SizedBox(height: 16),
-                _rowFields([
-                  AppFormField(
-                    controller: _brandNamesController,
-                    label: 'Brand Names',
-                  ),
-                  AppFormField(
-                    controller: _internalCodeController,
-                    label: 'Internal Code',
-                  ),
-                ]),
-                const SizedBox(height: 16),
-                _rowFields([
-                  AppFormField(
-                    controller: _manufacturerNameController,
-                    label: 'Manufacturer Name',
-                  ),
-                  AppFormField(
-                    controller: _manufacturerCountryController,
-                    label: 'Manufacturer Country',
-                  ),
-                ]),
-
-                const SizedBox(height: 24),
-
-                // ⚗️ PHARMACEUTICAL PROPERTIES
-                _sectionTitle("Pharmaceutical Properties"),
-                const SizedBox(height: 8),
-                _rowFields([
-                  AppFormField(
-                    controller: _formController,
-                    label: 'Form',
-                  ),
-                  AppFormField(
-                    controller: _dosageController,
-                    label: 'Dosage',
-                  ),
-                  AppFormField(
-                    controller: _ingredientController,
-                    label: 'Ingredient',
-                  ),
-                ]),
-                const SizedBox(height: 16),
-                _rowFields([
-                  AppFormField(
-                    controller: _strengthController,
-                    label: 'Strength',
-                  ),
-                  AppFormField(
-                    controller: _routeController,
-                    label: 'Route',
-                  ),
-                ]),
-                const SizedBox(height: 16),
-                _rowFields([
-                  AppFormField(
-                    controller: _storageConditionsController,
-                    label: 'Storage Conditions',
-                  ),
-                  AppFormField(
-                    controller: _shelfLifeController,
-                    label: 'Shelf Life',
-                  ),
-                ]),
-
-                const SizedBox(height: 24),
-
-                // 📦 STOCK
-                _sectionTitle("Stock"),
-                const SizedBox(height: 8),
-                _rowFields([
-                  AppFormField(
-                    controller: _stockController,
-                    label: 'Stock Quantity',
-                    keyboardType: TextInputType.number,
-                  ),
-                ]),
-
-                const SizedBox(height: 30),
-
-                // Actions buttons
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    SecondaryButton(
-                      text: 'Cancel',
-                      onPressed: () => Navigator.of(context).pop(),
+    return PopScope(
+      canPop: !_isUpdating,
+      onPopInvoked: (didPop) {
+        if (!didPop && !_isUpdating) {
+          _handleCancel();
+        }
+      },
+      child: Dialog(
+        backgroundColor: AppColors.textWhite,
+        insetPadding: const EdgeInsets.all(20),
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          width: MediaQuery.of(context).size.width * 0.8,
+          child: Form(
+            key: _formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Update Medication',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textBlack,
                     ),
-                    const SizedBox(width: 16),
-                    PrimaryButton(
-                      text: 'Update',
-                      onPressed: _updateMedication,
+                  ),
+                  const SizedBox(height: 20),
+
+                  // 📌 IDENTIFICATION
+                  _sectionTitle("Identification"),
+                  const SizedBox(height: 8),
+                  _rowFields([
+                    AppFormField(
+                      controller: _nameController,
+                      label: 'Name',
+                      required: true,
                     ),
-                  ],
-                ),
-              ],
+                    AppFormField(
+                      controller: _genericNameController,
+                      label: 'Generic Name',
+                    ),
+                  ]),
+                  const SizedBox(height: 16),
+                  _rowFields([
+                    AppFormField(
+                      controller: _brandNamesController,
+                      label: 'Brand Names',
+                    ),
+                    AppFormField(
+                      controller: _internalCodeController,
+                      label: 'Internal Code',
+                    ),
+                  ]),
+                  const SizedBox(height: 16),
+                  _rowFields([
+                    AppFormField(
+                      controller: _manufacturerNameController,
+                      label: 'Manufacturer Name',
+                    ),
+                    AppFormField(
+                      controller: _manufacturerCountryController,
+                      label: 'Manufacturer Country',
+                    ),
+                  ]),
+
+                  const SizedBox(height: 24),
+
+                  // ⚗️ PHARMACEUTICAL PROPERTIES
+                  _sectionTitle("Pharmaceutical Properties"),
+                  const SizedBox(height: 8),
+                  _rowFields([
+                    DropdownButtonFormField<String>(
+                      value: _selectedForm,
+                      items: _formOptions.map((String value) {
+                        return DropdownMenuItem<String>(
+                          value: value,
+                          child: Text(value),
+                        );
+                      }).toList(),
+                      onChanged: (value) {
+                        setState(() {
+                          _selectedForm = value ?? 'Tablet';
+                        });
+                      },
+                      decoration: const InputDecoration(
+                        labelText: 'Form',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return 'Please select a form';
+                        }
+                        return null;
+                      },
+                    ),
+                    AppFormField(
+                      controller: _dosageController,
+                      label: 'Dosage',
+                    ),
+                  ]),
+                  const SizedBox(height: 16),
+                  _rowFields([
+                    AppFormField(
+                      controller: _ingredientController,
+                      label: 'Ingredient',
+                    ),
+                    AppFormField(
+                      controller: _strengthController,
+                      label: 'Strength',
+                    ),
+                  ]),
+                  const SizedBox(height: 16),
+                  _rowFields([
+                    DropdownButtonFormField<String>(
+                      value: _selectedRoute,
+                      items: _routeOptions.map((String value) {
+                        return DropdownMenuItem<String>(
+                          value: value,
+                          child: Text(value),
+                        );
+                      }).toList(),
+                      onChanged: (value) {
+                        setState(() {
+                          _selectedRoute = value ?? 'Oral';
+                        });
+                      },
+                      decoration: const InputDecoration(
+                        labelText: 'Route',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return 'Please select a route';
+                        }
+                        return null;
+                      },
+                    ),
+                    AppFormField(
+                      controller: _storageConditionsController,
+                      label: 'Storage Conditions',
+                    ),
+                  ]),
+                  const SizedBox(height: 16),
+                  _rowFields([
+                    AppFormField(
+                      controller: _shelfLifeController,
+                      label: 'Shelf Life',
+                    ),
+                  ]),
+
+                  const SizedBox(height: 24),
+
+                  // 📦 STOCK
+                  _sectionTitle("Stock"),
+                  const SizedBox(height: 8),
+                  _rowFields([
+                    AppFormField(
+                      controller: _stockController,
+                      label: 'Stock Quantity',
+                      keyboardType: TextInputType.number,
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return 'Please enter stock quantity';
+                        }
+                        if (int.tryParse(value) == null) {
+                          return 'Please enter a valid number';
+                        }
+                        if (int.parse(value) < 0) {
+                          return 'Stock cannot be negative';
+                        }
+                        return null;
+                      },
+                    ),
+                  ]),
+
+                  const SizedBox(height: 30),
+
+                  // Actions buttons
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      SecondaryButton(
+                        text: 'Cancel',
+                        onPressed: _isUpdating ? () {} : _handleCancel,
+                      ),
+                      const SizedBox(width: 16),
+                      PrimaryButton(
+                        text: _isUpdating ? 'Updating...' : 'Update',
+                        onPressed:
+                            _isUpdating ? null : () => _updateMedication(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -238,30 +357,55 @@ class _UpdateMedicationDialogState extends State<UpdateMedicationDialog> {
     );
   }
 
-  void _updateMedication() {
+  void _updateMedication() async {
     if (_formKey.currentState!.validate()) {
-      widget.onUpdate({
-        // Identification
-        'name': _nameController.text,
-        'genericName': _genericNameController.text,
-        'code': _internalCodeController.text,
-        'brandNames': _brandNamesController.text,
-        'manufacturerName': _manufacturerNameController.text,
-        'manufacturerCountry': _manufacturerCountryController.text,
-
-        // Pharmaceutical Properties
-        'form': _formController.text,
-        'dosage': _dosageController.text,
-        'ingredient': _ingredientController.text,
-        'strength': _strengthController.text,
-        'route': _routeController.text,
-        'storageConditions': _storageConditionsController.text,
-        'shelfLife': _shelfLifeController.text,
-
-        // Stock
-        'stock': int.tryParse(_stockController.text) ?? 0,
+      setState(() {
+        _isUpdating = true;
       });
-      Navigator.of(context).pop();
+
+      try {
+        final formData = {
+          // Identification
+          'name': _nameController.text.trim(),
+          'genericName': _genericNameController.text.trim(),
+          'code': _internalCodeController.text.trim(),
+          'brandNames': _brandNamesController.text.trim(),
+          'manufacturerName': _manufacturerNameController.text.trim(),
+          'manufacturerCountry': _manufacturerCountryController.text.trim(),
+
+          // Pharmaceutical Properties
+          'form': _selectedForm,
+          'dosage': _dosageController.text.trim(),
+          'ingredient': _ingredientController.text.trim(),
+          'strength': _strengthController.text.trim(),
+          'route': _selectedRoute,
+          'storageConditions': _storageConditionsController.text.trim(),
+          'shelfLife': _shelfLifeController.text.trim(),
+
+          // Stock
+          'stock': int.tryParse(_stockController.text.trim()) ?? 0,
+        };
+
+        debugPrint('Form data before calling onUpdate: $formData');
+
+        await widget.onUpdate(formData);
+      } catch (e) {
+        debugPrint('Error in _updateMedication: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Unexpected error: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isUpdating = false;
+          });
+        }
+      }
     }
   }
 

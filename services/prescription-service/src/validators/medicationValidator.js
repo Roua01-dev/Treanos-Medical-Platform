@@ -7,7 +7,7 @@ exports.medicationValidationRules = () => [
     'Cream', 'Suppository', 'Suspension', 'Aerosol',
     'Powder', 'Patch', 'Drops', 'Other'
   ]),
-  body('dosage.standard.adult.dose').notEmpty(),
+ body('dosage.standard.adult.dose').notEmpty(),
   body('safety.pregnancy.category').isIn(['A', 'B', 'C', 'D', 'X'])
 ];
 

@@ -1,4 +1,4 @@
-# gateway.config.yml - VERSION CORRIGÉE
+# gateway.config.yml - VERSION CORRIGÉE COMPLÈTE
 http:
   port: 8080
 
@@ -24,6 +24,9 @@ apiEndpoints:
     methods: ['GET', 'POST', 'PUT', 'DELETE']
   prescriptions:
     path: '/api/prescriptions/*'
+    methods: ['GET', 'POST', 'PUT', 'DELETE']
+  medications:
+    path: '/api/medications/*'
     methods: ['GET', 'POST', 'PUT', 'DELETE']
 
 serviceEndpoints:
@@ -57,6 +60,7 @@ pipelines:
       - patients
       - consultations
       - prescriptions
+      - medications
     policies:
       - cors:
           - action:
@@ -97,6 +101,12 @@ pipelines:
           - condition:
               name: pathMatch
               pattern: '/api/prescriptions/*'
+            action:
+              serviceEndpoint: prescriptions
+              changeOrigin: true
+          - condition:
+              name: pathMatch
+              pattern: '/api/medications/*'
             action:
               serviceEndpoint: prescriptions
               changeOrigin: true

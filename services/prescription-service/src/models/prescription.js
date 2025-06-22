@@ -1,4 +1,4 @@
- const mongoose = require('mongoose');
+const mongoose = require('mongoose');
 const { Schema } = mongoose;
 
 const PrescriptionSchema = new Schema({
@@ -24,7 +24,7 @@ const PrescriptionSchema = new Schema({
       type: String,
       required: true,
       default: () => new Date().toTimeString().slice(0, 5),
-      match: /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/  // HH:MM format
+      match: /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/
     },
     validityDays: {
       type: Number,
@@ -40,21 +40,22 @@ const PrescriptionSchema = new Schema({
     required: true,
     index: true
   },
- 
-  // 3. PRESCRIBER INFO
-  //prescriber: {
-   // type: Schema.Types.ObjectId,
-   // ref: 'User',  
-   // required: true
-  //},
 
-  // 4. MEDICATION DETAILS (Array for multiple medications)
+  // 3. MEDICATION DETAILS - MODIFIÉ POUR SUPPORTER LES DEUX CAS
   medications: [{
+    // CAS 1: Médicament de la base de données
     medication: {
       type: Schema.Types.ObjectId,
       ref: 'Medication',
-      //required: true
+      required: false  // ✅ Plus obligatoire maintenant
     },
+    
+    // CAS 2: Médicament libre (nouveau champ)
+    customMedication: {
+      name: String,           // Nom du médicament libre
+      description: String     // Description optionnelle
+    },
+    
     dosage: {
       strength: String,       // "500mg"
       form: String,          // "tablet", "liquid", etc.
@@ -75,14 +76,21 @@ const PrescriptionSchema = new Schema({
     }
   }],
 
- 
-},
-{pdfPath: String}
-, {
+  // PDF Path
+  pdfPath: String
+}, {
   timestamps: true,
   toJSON: { virtuals: true }
 });
 
+// VALIDATION PERSONNALISÉE : Au moins un des deux doit être présent
+PrescriptionSchema.pre('save', function(next) {
+  for (let med of this.medications) {
+    if (!med.medication && !med.customMedication?.name) {
+      return next(new Error('Chaque médicament doit avoir soit une référence medication, soit un customMedication.name'));
+    }
+  }
+  next();
+});
 
 module.exports = mongoose.model('Prescription', PrescriptionSchema);
-

@@ -3,6 +3,7 @@ const dotenv = require('dotenv');
 const connectDB = require('./database/database');
 
 const prescriptionRoutes = require('./routes/prescriptionRoutes');
+const medicationRoutes = require('./routes/medicationRoutes');
 const errorHandler = require('./middlewares/errorMiddleware');
 const { connectRabbitMQ } = require('./utils/rabbit');
 
@@ -18,7 +19,7 @@ const PORT = process.env.PORT || 8004;
 
 // Middleware
 app.use(express.json());
-
+app.use('/api/medications',medicationRoutes);
 // Routes
 app.use('/api/prescriptions', prescriptionRoutes);
 app.use('/prescriptions', express.static(path.join(__dirname, 'storage/prescription')));

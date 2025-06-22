@@ -8,34 +8,25 @@ const {
 } = require('../events/publishers/consultationPublisher');
 
 const fs = require('fs');
+
 class ConsultationService {
-  // async createConsultation(data) {
-  //   // Vérifie que le patient existe dans le cache
-  //   const patientExists = await PatientCache.getPatient(data.patientId);
-  //   if (!patientExists) {
-  //     throw new Error('Patient not found in cache');
-  //   }
-
-  //   const consultation = new Consultation(data);
-  //   await consultation.save();
-    
-  //   await publishConsultationCreated(consultation);
-  //   return consultation;
-  // }
-
-
-
-
-  async createConsultation(data) {
+  async createConsultation(data, authToken = null) {
     // 1. Vérifiez d'abord le cache
     let patient = await PatientCache.getPatient(data.patientId);
     
     // 2. Si absent, vérifiez via l'API patient-service
     if (!patient) {
       try {
+        const headers = {};
+        if (authToken) {
+          headers.Authorization = authToken;
+        }
+
         const response = await axios.get(
-          `http://localhost:8002/api/patients/${data.patientId}`
+          `http://localhost:8002/api/patients/${data.patientId}`,
+          { headers }
         );
+        
         patient = response.data;
         await PatientCache.updatePatient({
           patientId: patient._id,
@@ -51,9 +42,10 @@ class ConsultationService {
     // 3. Créez la consultation
     const consultation = new Consultation(data);
     await consultation.save();
-    await publishConsultationCreated(consultation);
+    await publishConsultationCreated(consultation, authToken);
     return consultation;
   }
+
   async getConsultationById(id) {
     return await Consultation.findById(id);
   }
@@ -103,7 +95,6 @@ class ConsultationService {
     return this.getAllConsultations(filter);
   }
 
-  // À implémenter séparément
   async exportConsultationAsPDF(id) {
     const consultation = await this.getConsultationById(id);
     if (!consultation) {

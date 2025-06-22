@@ -1,11 +1,21 @@
+// lib/features/patient/widgets/vitals_step.dart - MODIFIÉ
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/primary_button.dart';
 import 'package:frontend/core/constants/secondary_button.dart';
 import 'package:frontend/shared/widgets/forms/form_field.dart';
+import 'package:frontend/features/patient/models/medical_history.dart';
 
 class VitalsStep extends StatefulWidget {
-  final VoidCallback onNext;
-  const VitalsStep({super.key, required this.onNext});
+  final MedicalHistory? initialData;
+  final Function(Map<String, dynamic>) onNext;
+  final VoidCallback onBack;
+
+  const VitalsStep({
+    super.key,
+    this.initialData,
+    required this.onNext,
+    required this.onBack,
+  });
 
   @override
   State<VitalsStep> createState() => _VitalsStepState();
@@ -14,7 +24,7 @@ class VitalsStep extends StatefulWidget {
 class _VitalsStepState extends State<VitalsStep> {
   final _formKey = GlobalKey<FormState>();
 
-  // Contrôleurs pour récupérer les valeurs si besoin
+  // Controllers
   final _bloodGlucoseController = TextEditingController();
   final _heartRateController = TextEditingController();
   final _oxygenSaturationController = TextEditingController();
@@ -25,17 +35,55 @@ class _VitalsStepState extends State<VitalsStep> {
   final _heightController = TextEditingController();
 
   @override
-  void dispose() {
-    // Toujours bien libérer les contrôleurs
-    _bloodGlucoseController.dispose();
-    _heartRateController.dispose();
-    _oxygenSaturationController.dispose();
-    _bloodPressureController.dispose();
-    _respiratoryRateController.dispose();
-    _bodyTemperatureController.dispose();
-    _weightController.dispose();
-    _heightController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+
+    // Initialize with existing data if available
+    if (widget.initialData != null) {
+      final data = widget.initialData!;
+      _bloodGlucoseController.text = data.bloodGlucoseLevel?.toString() ?? '';
+      _heartRateController.text = data.heartRate?.toString() ?? '';
+      _oxygenSaturationController.text =
+          data.oxygenSaturation?.toString() ?? '';
+      _bloodPressureController.text = data.bloodPressure ?? '';
+      _respiratoryRateController.text = data.respiratoryRate?.toString() ?? '';
+      _bodyTemperatureController.text = data.bodyTemperature?.toString() ?? '';
+      _weightController.text = data.weight?.toString() ?? '';
+      _heightController.text = data.height?.toString() ?? '';
+    }
+  }
+
+  void _saveAndProceed() {
+    if (!_formKey.currentState!.validate()) return;
+
+    final vitalsData = <String, dynamic>{
+      'bloodGlucoseLevel': _bloodGlucoseController.text.isNotEmpty
+          ? double.tryParse(_bloodGlucoseController.text)
+          : null,
+      'heartRate': _heartRateController.text.isNotEmpty
+          ? int.tryParse(_heartRateController.text)
+          : null,
+      'oxygenSaturation': _oxygenSaturationController.text.isNotEmpty
+          ? int.tryParse(_oxygenSaturationController.text)
+          : null,
+      'bloodPressure': _bloodPressureController.text.isNotEmpty
+          ? _bloodPressureController.text
+          : null,
+      'respiratoryRate': _respiratoryRateController.text.isNotEmpty
+          ? int.tryParse(_respiratoryRateController.text)
+          : null,
+      'bodyTemperature': _bodyTemperatureController.text.isNotEmpty
+          ? double.tryParse(_bodyTemperatureController.text)
+          : null,
+      'weight': _weightController.text.isNotEmpty
+          ? double.tryParse(_weightController.text)
+          : null,
+      'height': _heightController.text.isNotEmpty
+          ? double.tryParse(_heightController.text)
+          : null,
+    };
+
+    widget.onNext(vitalsData);
   }
 
   @override
@@ -60,74 +108,65 @@ class _VitalsStepState extends State<VitalsStep> {
                       SizedBox(
                         width: 350,
                         child: AppFormField(
-                          label: "Blood Glucose Level",
+                          label: "Blood Glucose Level (mg/dL)",
                           keyboardType: TextInputType.number,
                           controller: _bloodGlucoseController,
-                          required: true,
                         ),
                       ),
                       SizedBox(
                         width: 350,
                         child: AppFormField(
-                          label: "Heart Rate",
+                          label: "Heart Rate (bpm)",
                           keyboardType: TextInputType.number,
                           controller: _heartRateController,
-                          required: true,
                         ),
                       ),
                       SizedBox(
                         width: 350,
                         child: AppFormField(
-                          label: "Oxygen Saturation",
+                          label: "Oxygen Saturation (%)",
                           keyboardType: TextInputType.number,
                           controller: _oxygenSaturationController,
-                          required: true,
                         ),
                       ),
                       SizedBox(
                         width: 350,
                         child: AppFormField(
-                          label: "Blood Pressure",
-                          keyboardType:
-                              TextInputType.text, // par exemple "120/80"
+                          label: "Blood Pressure (e.g., 120/80)",
+                          keyboardType: TextInputType.text,
                           controller: _bloodPressureController,
-                          required: true,
                         ),
                       ),
                       SizedBox(
                         width: 350,
                         child: AppFormField(
-                          label: "Respiratory Rate",
+                          label: "Respiratory Rate (breaths/min)",
                           keyboardType: TextInputType.number,
                           controller: _respiratoryRateController,
-                          required: true,
                         ),
                       ),
                       SizedBox(
                         width: 350,
                         child: AppFormField(
-                          label: "Body Temperature",
+                          label: "Body Temperature (°C)",
                           keyboardType: TextInputType.number,
                           controller: _bodyTemperatureController,
-                          required: true,
                         ),
                       ),
                       SizedBox(
                         width: 350,
                         child: AppFormField(
-                          label: "Weight",
+                          label: "Weight (kg)",
                           keyboardType: TextInputType.number,
                           controller: _weightController,
-                          required: true,
                         ),
                       ),
                       SizedBox(
                         width: 350,
                         child: AppFormField(
-                          label: "Height",
+                          label: "Height (cm)",
                           keyboardType: TextInputType.number,
                           controller: _heightController,
-                          required: true,
                         ),
                       ),
                     ],
@@ -138,18 +177,12 @@ class _VitalsStepState extends State<VitalsStep> {
                     children: [
                       SecondaryButton(
                         text: "Back",
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                        },
+                        onPressed: widget.onBack,
                       ),
                       const SizedBox(width: 16),
                       PrimaryButton(
                         text: "Next",
-                        onPressed: () {
-                          if (_formKey.currentState!.validate()) {
-                            widget.onNext();
-                          }
-                        },
+                        onPressed: _saveAndProceed,
                       ),
                     ],
                   ),
@@ -160,5 +193,18 @@ class _VitalsStepState extends State<VitalsStep> {
         ),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _bloodGlucoseController.dispose();
+    _heartRateController.dispose();
+    _oxygenSaturationController.dispose();
+    _bloodPressureController.dispose();
+    _respiratoryRateController.dispose();
+    _bodyTemperatureController.dispose();
+    _weightController.dispose();
+    _heightController.dispose();
+    super.dispose();
   }
 }

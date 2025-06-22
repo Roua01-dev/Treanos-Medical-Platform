@@ -33,7 +33,7 @@ router.use(auth.verifyToken);
 router.use(isStaff);
 
 // Routes medications avec permissions
-router.post('/', 
+router.post('/',  
   hasPermission(MEDICATION.CREATE), 
   medicationController.createMedication);
 

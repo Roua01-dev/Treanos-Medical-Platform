@@ -1,13 +1,12 @@
-// lib/core/services/api_service.dart
+// lib/core/services/api_service.dart - CORRIGÉ
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 
 class ApiService {
-  static const String _baseUrl = 'http://localhost:8080'; // Gateway URL
+  static const String _baseUrl = 'http://localhost:8080';
   static const Duration _timeout = Duration(seconds: 30);
 
-  // Singleton pattern
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
   ApiService._internal();
@@ -15,7 +14,6 @@ class ApiService {
   String? _accessToken;
   String? _refreshToken;
 
-  // Setters pour les tokens
   void setTokens(String accessToken, String refreshToken) {
     _accessToken = accessToken;
     _refreshToken = refreshToken;
@@ -26,28 +24,33 @@ class ApiService {
     _refreshToken = null;
   }
 
-  // Headers de base
   Map<String, String> get _baseHeaders => {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
       };
 
-  // Headers avec autorisation
   Map<String, String> get _authHeaders => {
         ..._baseHeaders,
         if (_accessToken != null) 'Authorization': 'Bearer $_accessToken',
       };
 
-  // GET request
-  Future<http.Response> get(String endpoint, {bool requireAuth = false}) async {
-    final url = Uri.parse('$_baseUrl$endpoint');
+  // GET request générique
+  Future<http.Response> get(
+    String endpoint, {
+    bool requireAuth = true,
+    Map<String, String>? queryParams,
+  }) async {
+    var uri = Uri.parse('$_baseUrl$endpoint');
+    if (queryParams != null) {
+      uri = uri.replace(queryParameters: queryParams);
+    }
 
     try {
-      debugPrint('GET: $url');
+      debugPrint('GET: $uri');
 
       final response = await http
           .get(
-            url,
+            uri,
             headers: requireAuth ? _authHeaders : _baseHeaders,
           )
           .timeout(_timeout);
@@ -62,9 +65,9 @@ class ApiService {
     }
   }
 
-  // POST request
+  // POST request générique
   Future<http.Response> post(String endpoint, Map<String, dynamic> data,
-      {bool requireAuth = false}) async {
+      {bool requireAuth = true}) async {
     final url = Uri.parse('$_baseUrl$endpoint');
 
     try {
@@ -89,7 +92,7 @@ class ApiService {
     }
   }
 
-  // PUT request
+  // PUT request générique
   Future<http.Response> put(String endpoint, Map<String, dynamic> data,
       {bool requireAuth = true}) async {
     final url = Uri.parse('$_baseUrl$endpoint');
@@ -116,7 +119,7 @@ class ApiService {
     }
   }
 
-  // DELETE request
+  // DELETE request générique
   Future<http.Response> delete(String endpoint,
       {bool requireAuth = true}) async {
     final url = Uri.parse('$_baseUrl$endpoint');

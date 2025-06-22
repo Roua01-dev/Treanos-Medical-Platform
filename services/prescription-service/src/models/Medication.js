@@ -28,34 +28,28 @@ const MedicationSchema = new mongoose.Schema({
     }
   },
 
-  // 2. PHARMACEUTICAL PROPERTIES
-  pharmaceuticalProperties: {
-    form: {
-      type: String,
-      enum: [
-        'Tablet', 'Capsule', 'Solution', 'Injection', 
-        'Cream', 'Suppository', 'Suspension', 'Aerosol',
-        'Powder', 'Patch', 'Drops', 'Other'
-      ],
-      
-    },
-    composition: [{
-      ingredient: String,
-      strength: String    // e.g., "250mg", "5%"
-    }],
-    route: {
-      type: String,
-      enum: [
-        'Oral', 'Sublingual', 'Topical', 'IV', 
-        'IM', 'SC', 'Rectal', 'Inhalation', 'Other'
-      ],
-      default: 'Oral'
-    },
-    storage: {
-      conditions: String,   // "Store below 25°C"
-      shelfLife: String     // "24 months"
-    }
+pharmaceuticalProperties: {
+  form: {
+    type: String,
+    enum: [
+      'Tablet', 'Capsule', 'Solution', 'Injection', 
+      'Cream', 'Suppository', 'Suspension', 'Aerosol',
+      'Powder', 'Patch', 'Drops', 'Other'
+    ],
+    required: [true, 'Form is required'],
+    default: 'Tablet'
   },
+  route: {
+    type: String,
+    enum: [
+      'Oral', 'Sublingual', 'Topical', 'IV', 
+      'IM', 'SC', 'Rectal', 'Inhalation', 'Other'
+    ],
+    required: [true, 'Route is required'],
+    default: 'Oral'
+  },
+  // ... autres champs
+},
 
   // 3. DOSAGE & ADMINISTRATION
   dosage: {

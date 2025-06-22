@@ -59,7 +59,14 @@ class PrescriptionService {
     }
   }
 
+
+
+
   // async createPrescription(data) {
+  //   const consultation = await ConsultationCache.getConsultation(data.consultation);
+  //   if (!consultation) {
+  //     throw new Error('Associated consultation not found');
+  //   }
   //   // Verify all medications exist
   //   for (const med of data.medications) {
   //     const exists = await Medication.exists({ _id: med.medication });
@@ -69,33 +76,109 @@ class PrescriptionService {
   //   }
 
   //   const prescription = new Prescription(data);
-  //   return await prescription.save();
+  //   await prescription.save();
+  //   await publishEvent(
+  //     'prescription.created',
+  //     `prescription.${prescription._id}`,
+  //     prescription.toObject()
+  //   );
+
+  //   return prescription;
   // }
 
+  // Extrait du PrescriptionService - méthode createPrescription modifiée
 
-  async createPrescription(data) {
-    const consultation = await ConsultationCache.getConsultation(data.consultation);
-    if (!consultation) {
-      throw new Error('Associated consultation not found');
-    }
-    // Verify all medications exist
-    for (const med of data.medications) {
+// async createPrescription(data) {
+//   const consultation = await ConsultationCache.getConsultation(data.consultation);
+//   if (!consultation) {
+//     throw new Error('Associated consultation not found');
+//   }
+  
+//   // ✅ NOUVELLE VALIDATION - Plus flexible
+//   for (const med of data.medications) {
+//     // Si c'est un médicament de la base, vérifier qu'il existe
+//     if (med.medication) {
+//       const exists = await Medication.exists({ _id: med.medication });
+//       if (!exists) {
+//         throw new Error(`Medication ${med.medication} not found`);
+//       }
+//     }
+//     // Si c'est un médicament libre, vérifier qu'il a un nom
+//     else if (med.customMedication) {
+//       if (!med.customMedication.name || med.customMedication.name.trim() === '') {
+//         throw new Error('Custom medication must have a name');
+//       }
+//     }
+//     // Si ni l'un ni l'autre
+//     else {
+//       throw new Error('Each medication must have either a medication reference or customMedication.name');
+//     }
+//   }
+
+//   const prescription = new Prescription(data);
+//   await prescription.save();
+//   await publishEvent(
+//     'prescription.created',
+//     `prescription.${prescription._id}`,
+//     prescription.toObject()
+//   );
+
+//   return prescription;
+// }
+
+
+async createPrescription(data) {
+  const consultation = await ConsultationCache.getConsultation(data.consultation);
+  if (!consultation) {
+    throw new Error('Associated consultation not found');
+  }
+  
+  // Validation des médicaments (code existant...)
+  for (const med of data.medications) {
+    if (med.medication) {
       const exists = await Medication.exists({ _id: med.medication });
       if (!exists) {
         throw new Error(`Medication ${med.medication} not found`);
       }
+    } else if (med.customMedication) {
+      if (!med.customMedication.name || med.customMedication.name.trim() === '') {
+        throw new Error('Custom medication must have a name');
+      }
+    } else {
+      throw new Error('Each medication must have either a medication reference or customMedication.name');
     }
-
-    const prescription = new Prescription(data);
-    await prescription.save();
-    await publishEvent(
-      'prescription.created',
-      `prescription.${prescription._id}`,
-      prescription.toObject()
-    );
-
-    return prescription;
   }
+
+  const prescription = new Prescription(data);
+  await prescription.save();
+  
+  // 🆕 ENVOI EMAIL AUTOMATIQUE APRÈS SAUVEGARDE
+  try {
+    // Récupérer les infos patient pour l'email
+    const responseConsultation = await axios.get(`http://localhost:8003/api/consultations/${prescription.consultation}`);
+    const responsePatient = await axios.get(`http://localhost:8002/api/patients/${responseConsultation.data.patientId}`);
+    const patientEmail = responsePatient.data.email;
+    const patientName = `${responsePatient.data.firstName} ${responsePatient.data.lastName}`;
+    
+    // Générer et envoyer le PDF par email
+    await this.exportPrescriptionAsPDF(prescription._id);
+    
+    logger.info(`Prescription created and email sent to ${patientEmail}`);
+  } catch (emailError) {
+    // Ne pas faire échouer la création si l'email échoue
+    logger.warn(`Prescription created but email failed: ${emailError.message}`);
+  }
+
+  await publishEvent(
+    'prescription.created',
+    `prescription.${prescription._id}`,
+    prescription.toObject()
+  );
+
+  return prescription;
+}
+
+
 
   async getPrescriptionById(id) {
     return await Prescription.findById(id)
@@ -331,26 +414,44 @@ const patientEmail = 'rouayouneb0@gmail.com';
       .text('Médications:', rightColX, margin + 3);
 
     // Liste médicaments
-    let currentY = margin + 55;
-    prescription.medications.forEach(med => {
-      if (med.medication?.identification) {
-        doc.fillColor('#000000')
-          .font('Helvetica-Bold')
-          .fontSize(11)
-          .text(`- ${med.medication.identification.name} (${med.dosage.strength})`, rightColX, currentY, {
-            width: rightColWidth
-          });
-        currentY += lineHeight;
+// Dans _generatePDFContent - partie médicaments modifiée
 
-        doc.font('Helvetica')
-          .fontSize(10)
-          .text(`Posologie: ${med.dosage.frequency} pendant ${med.dosage.duration}`, rightColX + 5, currentY);
-        currentY += lineHeight;
+// Liste médicaments - VERSION MODIFIÉE
+let currentY = margin + 55;
+prescription.medications.forEach(med => {
+  let medicationName = '';
+  let medicationStrength = '';
+  
+  // ✅ CAS 1: Médicament de la base de données
+  if (med.medication?.identification) {
+    medicationName = med.medication.identification.name;
+    medicationStrength = med.dosage.strength;
+  }
+  // ✅ CAS 2: Médicament libre
+  else if (med.customMedication?.name) {
+    medicationName = med.customMedication.name;
+    medicationStrength = med.dosage.strength || '';
+  }
+  
+  // Afficher seulement si on a un nom
+  if (medicationName) {
+    doc.fillColor('#000000')
+      .font('Helvetica-Bold')
+      .fontSize(11)
+      .text(`- ${medicationName}${medicationStrength ? ` (${medicationStrength})` : ''}`, rightColX, currentY, {
+        width: rightColWidth
+      });
+    currentY += lineHeight;
 
-        doc.text(`Instructions: ${med.dosage.instructions}`, rightColX + 5, currentY);
-        currentY += lineHeight * 1.5;
-      }
-    });
+    doc.font('Helvetica')
+      .fontSize(10)
+      .text(`Posologie: ${med.dosage.frequency} pendant ${med.dosage.duration}`, rightColX + 5, currentY);
+    currentY += lineHeight;
+
+    doc.text(`Instructions: ${med.dosage.instructions}`, rightColX + 5, currentY);
+    currentY += lineHeight * 1.5;
+  }
+});
 
     // Signature
     doc.strokeColor('#000000')
@@ -375,7 +476,20 @@ const patientEmail = 'rouayouneb0@gmail.com';
 
 
 
+async getPrescriptionsByConsultation(consultationId) {
+  try {
+    return await Prescription.find({ consultation: consultationId })
+      .populate('medications.medication')
+      .sort({ 'prescriptionInfo.date': -1 });
+  } catch (error) {
+    logger.error(`Error fetching prescriptions for consultation ${consultationId}: ${error.message}`);
+    throw error;
+  }
 }
+
+
+}
+// Nouvelle méthode à ajouter dans le service
 
 
 

@@ -1,15 +1,25 @@
+// lib/features/patient/widgets/health_assessment_step.dart - CORRIGÉ
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/add_button.dart';
 import 'package:frontend/core/constants/primary_button.dart';
 import 'package:frontend/core/constants/secondary_button.dart';
 import 'package:frontend/shared/widgets/forms/form_field.dart';
+import 'package:frontend/features/patient/models/medical_history.dart';
 import '../../../core/constants/button_styles.dart';
 import '../../../core/constants/colors.dart';
 import '../../../core/constants/form_styles.dart';
 
 class HealthAssessmentStep extends StatefulWidget {
-  final VoidCallback onNext;
-  const HealthAssessmentStep({super.key, required this.onNext});
+  final MedicalHistory? initialData; // 👈 AJOUTÉ
+  final Function(Map<String, dynamic>) onNext; // 👈 MODIFIÉ
+  final VoidCallback onBack; // 👈 AJOUTÉ
+
+  const HealthAssessmentStep({
+    super.key,
+    this.initialData, // 👈 AJOUTÉ
+    required this.onNext,
+    required this.onBack, // 👈 AJOUTÉ
+  });
 
   @override
   State<HealthAssessmentStep> createState() => _HealthAssessmentStepState();
@@ -25,6 +35,101 @@ class _HealthAssessmentStepState extends State<HealthAssessmentStep> {
   final _chronicController = TextEditingController();
   final _allergyController = TextEditingController();
 
+  @override
+  void initState() {
+    super.initState();
+
+    // 👈 INITIALISER AVEC LES DONNÉES EXISTANTES
+    if (widget.initialData != null) {
+      final data = widget.initialData!;
+      _smokingStatus = data.smokingStatus;
+      _alcoholConsumption = data.alcoholConsumption;
+
+      if (data.chronicDiseases != null) {
+        _chronicDiseases.addAll(data.chronicDiseases!);
+      }
+      if (data.allergies != null) {
+        _allergies.addAll(data.allergies!);
+      }
+    }
+  }
+
+  void _saveAndProceed() {
+    final healthData = <String, dynamic>{
+      'chronicDiseases': _chronicDiseases,
+      'allergies': _allergies,
+      'smokingStatus': _smokingStatus,
+      'alcoholConsumption': _alcoholConsumption,
+      'currentMedications': <CurrentMedication>[], // Vide pour l'instant
+    };
+
+    widget.onNext(healthData); // 👈 PASSER LES DONNÉES
+  }
+
+  // ... rest of your existing methods ...
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 800),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            _buildDynamicList("Allergy", _allergyController, _allergies),
+            const SizedBox(height: 10),
+            _buildDynamicList(
+                "Chronic Disease", _chronicController, _chronicDiseases),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: _buildRadioGroup<String>(
+                      "Smoking Status",
+                      ['Non-smoker', 'Ex-smoker', 'Smoker'],
+                      _smokingStatus,
+                      (val) => setState(() => _smokingStatus = val),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: _buildRadioGroup<String>(
+                      "Alcohol Consumption",
+                      ['Never', 'Occasionally', 'Regularly'],
+                      _alcoholConsumption,
+                      (val) => setState(() => _alcoholConsumption = val),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 30),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SecondaryButton(
+                  text: "Back",
+                  onPressed: widget.onBack, // 👈 UTILISER LE CALLBACK
+                ),
+                const SizedBox(width: 16),
+                PrimaryButton(
+                  text: "Next",
+                  onPressed: _saveAndProceed, // 👈 UTILISER LA NOUVELLE MÉTHODE
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 👈 MÉTHODES HELPER (à garder de votre code existant)
   Widget _buildRadioGroup<T>(String title, List<T> options, T? groupValue,
       void Function(T?) onChanged) {
     return Column(
@@ -76,7 +181,6 @@ class _HealthAssessmentStepState extends State<HealthAssessmentStep> {
               child: AppFormField(
                 label: "Enter $label",
                 controller: controller,
-                // Pas besoin de validator ici, c’est une saisie libre
               ),
             ),
             const SizedBox(width: 10),
@@ -114,67 +218,6 @@ class _HealthAssessmentStepState extends State<HealthAssessmentStep> {
               .toList(),
         ),
       ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 800),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            _buildDynamicList("Allergy", _allergyController, _allergies),
-            const SizedBox(height: 10),
-            _buildDynamicList(
-                "Chronic Disease", _chronicController, _chronicDiseases),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: _buildRadioGroup<String>(
-                      "Smoking Status",
-                      ['Non-smoker', 'Ex-smoker', 'Smoker'],
-                      _smokingStatus,
-                      (val) => setState(() => _smokingStatus = val),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: _buildRadioGroup<String>(
-                      "Alcohol Consumption",
-                      ['Never', 'Occasionally', 'Regularly'],
-                      _alcoholConsumption,
-                      (val) => setState(() => _alcoholConsumption = val),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 30),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                SecondaryButton(
-                  text: "Back",
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-                const SizedBox(width: 16),
-                PrimaryButton(
-                  text: "Next",
-                  onPressed: widget.onNext,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

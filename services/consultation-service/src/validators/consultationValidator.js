@@ -7,7 +7,7 @@ exports.consultationValidationRules = () => [
   body('status').optional().isIn(['Scheduled', 'Completed', 'Canceled', 'Waiting', 'InProgress']),
   body('symptoms').isArray({ min: 1 }),
   body('diagnosis').isArray({ min: 1 }),
-  body('duration').optional().isInt({ min: 5, max: 240 })
+  //body('duration').optional().isInt({ min: 5, max: 240 })
 ];
 
 exports.filterValidationRules = () => [

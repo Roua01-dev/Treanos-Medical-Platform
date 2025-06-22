@@ -50,7 +50,12 @@ const initializeRolesAndAdmin = async () => {
       'view_prescription',
       'create_prescription',
       'update_prescription',
-      'delete_prescription'
+      'delete_prescription' ,
+       // Prescription management
+      'view_medication',
+      'create_medication',
+      'update_medication',
+      'delete_medication',
     ];
 
     // Create roles with specific permissions
