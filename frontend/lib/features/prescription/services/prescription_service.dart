@@ -3,12 +3,50 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import '../../../core/services/api_service.dart';
 import '../models/prescription.dart';
+import '../models/ai_suggestion.dart'; // NOUVEAU IMPORT
 
 class PrescriptionService {
   final ApiService _apiService = ApiService();
 
   // Base URL pour le service de prescription
   static const String _baseUrl = '/api/prescriptions';
+
+  /// 🆕 NOUVELLE MÉTHODE: Obtenir les suggestions IA
+  Future<AISuggestionsResponse> getAISuggestions(String consultationId) async {
+    try {
+      developer.log('Getting AI suggestions for consultation: $consultationId',
+          name: 'PrescriptionService');
+
+      final response = await _apiService.get(
+        '$_baseUrl/ai-suggestions/$consultationId',
+        requireAuth: true,
+      );
+
+      developer.log('AI suggestions response: ${response.statusCode}',
+          name: 'PrescriptionService');
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return AISuggestionsResponse.fromJson(data);
+      } else {
+        throw Exception(
+            'Failed to get AI suggestions: ${response.statusCode} - ${response.body}');
+      }
+    } catch (e) {
+      developer.log('Error getting AI suggestions: $e',
+          name: 'PrescriptionService');
+
+      // Retourner une réponse d'erreur mais utilisable
+      return AISuggestionsResponse(
+        success: false,
+        consultationId: consultationId,
+        suggestions: [],
+        aiAvailable: false,
+        totalMedications: 0,
+        error: e.toString(),
+      );
+    }
+  }
 
   /// 🆕 NOUVELLE MÉTHODE: Créer une prescription vide (draft)
   Future<Prescription> createEmptyPrescription(String consultationId) async {

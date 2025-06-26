@@ -9,6 +9,7 @@ const {
   isStaff,
   isDoctor 
 } = require('../middlewares/permission');
+router.get('/internal/:id', consultationController.getConsultationById);
 
 // Appliquer l'authentification et vérification staff à toutes les routes
 router.use(auth.verifyToken);

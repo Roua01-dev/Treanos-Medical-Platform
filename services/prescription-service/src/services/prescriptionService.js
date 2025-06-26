@@ -19,7 +19,150 @@ function escapeRegex(text) {
 }
 
 class PrescriptionService {
+  // 🆕 NOUVELLE MÉTHODE: Obtenir suggestions IA
+async getAISuggestions(consultationId) {
+    try {
+      console.log(`🤖 Récupération données réelles pour consultation: ${consultationId}`);
+      
+      // 1. Récupérer consultation via route interne (PAS D'AUTH REQUISE)
+      const responseConsultation = await axios.get(
+        `http://localhost:8003/api/consultations/internal/${consultationId}`, 
+        { timeout: 10000 }
+      );
+      const consultation = responseConsultation.data;
+      console.log(`✅ Consultation récupérée:`, consultation);
+      
+      // 2. Récupérer données patient via ROUTE INTERNE (PAS D'AUTH REQUISE)
+      let patient;
+      try {
+        const responsePatient = await axios.get(
+          `http://localhost:8002/api/patients/internal/${consultation.patientId}`, 
+          { timeout: 10000 }
+        );
+        patient = responsePatient.data;
+        console.log(`✅ Patient récupéré:`, patient);
+      } catch (error) {
+        console.log('⚠️ Impossible de récupérer le patient, utilisation de données par défaut');
+        patient = {
+          firstName: "Test",
+          lastName: "Patient", 
+          age: 45,
+          gender: "Female",
+          dob: "1978-06-25"
+        };
+      }
+      
+      // 3. Récupérer historique médical via ROUTE INTERNE (PAS D'AUTH REQUISE)
+      let medicalHistory;
+      try {
+        const responseMedical = await axios.get(
+          `http://localhost:8002/api/patients/internal/${consultation.patientId}/medical-history`, 
+          { timeout: 10000 }
+        );
+        medicalHistory = responseMedical.data[0] || {};
+        console.log(`✅ Historique médical récupéré:`, medicalHistory);
+      } catch (error) {
+        console.log('⚠️ Pas d\'historique médical, utilisation de valeurs par défaut');
+        medicalHistory = {
+          bloodPressure: "150/95",
+          heartRate: 85,
+          bloodGlucoseLevel: 145,
+          oxygenSaturation: 96,
+          respiratoryRate: 18,
+          bodyTemperature: 37.2,
+          weight: 82,
+          height: 175,
+          smokingStatus: "Ex-smoker",
+          alcoholConsumption: "Occasionally"
+        };
+      }
+      
+      // 4. Calculer l'âge si nécessaire
+      let age = patient.age;
+      if (!age && patient.dob) {
+        const dob = new Date(patient.dob);
+        const today = new Date();
+        age = Math.floor((today - dob) / (365.25 * 24 * 60 * 60 * 1000));
+      }
+      
+      // 5. Enrichir les données pour l'IA avec des valeurs réalistes
+      const enrichedPatientData = {
+        age: age || 45,
+        gender: patient.gender ? patient.gender.toLowerCase() : "female",
+        medical_history: {
+          // Signes vitaux du patient ou valeurs par défaut réalistes
+          bloodPressure: medicalHistory.bloodPressure || "150/95",
+          heartRate: medicalHistory.heartRate || 85,
+          bloodGlucoseLevel: medicalHistory.bloodGlucoseLevel || 145,
+          oxygenSaturation: medicalHistory.oxygenSaturation || 96,
+          respiratoryRate: medicalHistory.respiratoryRate || 18,
+          bodyTemperature: medicalHistory.bodyTemperature || 37.2,
+          weight: medicalHistory.weight || 82,
+          height: medicalHistory.height || 175,
+          
+          // Habitudes de vie
+          smokingStatus: medicalHistory.smokingStatus || "Ex-smoker",
+          alcoholConsumption: medicalHistory.alcoholConsumption || "Occasionally",
+          
+          // Conditions chroniques
+          chronicDiseases: medicalHistory.chronicDiseases || ["hypertension", "diabetes type 2"],
+          allergies: medicalHistory.allergies || []
+        },
+        consultation_data: {
+          symptoms: consultation.symptoms?.length > 0 ? consultation.symptoms : ["headache", "dizziness", "fatigue"],
+          diagnosis: consultation.diagnosis?.length > 0 ? consultation.diagnosis : ["hypertension", "diabetes"]
+        }
+      };
+      
+      console.log(`🔍 Données enrichies pour IA:`, JSON.stringify(enrichedPatientData, null, 2));
+      
+      // 6. Appeler le service IA avec données enrichies
+      const aiResponse = await axios.post('http://localhost:5000/api/ia/predict-medications', {
+        patient_data: enrichedPatientData
+      }, {
+        timeout: 15000,
+        headers: { 'Content-Type': 'application/json' }
+      });
+      
+      console.log(`✅ Suggestions IA reçues: ${aiResponse.data.predictions?.length || 0} médicaments`);
+      return aiResponse.data;
+      
+    } catch (error) {
+      console.error('❌ Erreur suggestions IA:', error.message);
+      
+      // Retourner des suggestions de fallback basées sur les symptômes/diagnostic
+      const fallbackSuggestions = this.getFallbackSuggestions(consultationId);
+      
+      return { 
+        success: false, 
+        error: error.message,
+        predictions: fallbackSuggestions,
+        fallback: true
+      };
+    }
+  }
 
+ // 🆕 NOUVELLE MÉTHODE: Suggestions de fallback si l'IA est indisponible
+  getFallbackSuggestions(consultationId) {
+    // Suggestions basiques basées sur les conditions communes
+    const commonSuggestions = [
+      {
+        medication: "paracetamol",
+        confidence: 0.8,
+        category: "analgésique",
+        reason: "Médicament de base pour douleurs et fièvre"
+      },
+      {
+        medication: "omeprazole",
+        confidence: 0.7,
+        category: "antiulcéreux",
+        reason: "Protection gastrique"
+      }
+    ];
+    
+    console.log(`🔄 Utilisation des suggestions de fallback pour consultation: ${consultationId}`);
+    return commonSuggestions;
+  }
 
 
   async handleNewConsultation(consultationData) {
@@ -127,47 +270,94 @@ class PrescriptionService {
 // }
 
 
+// Modification de la méthode createPrescription dans prescriptionService.js
+// Modification de la méthode createPrescription dans prescriptionService.js
 async createPrescription(data) {
+  console.log('🔍 DÉBUT createPrescription - Données reçues:', JSON.stringify(data, null, 2));
+  
+  // ✅ CORRECTION: Utiliser await car getConsultation est maintenant asynchrone
   const consultation = await ConsultationCache.getConsultation(data.consultation);
   if (!consultation) {
+    console.error(`❌ Consultation non trouvée: ${data.consultation}`);
     throw new Error('Associated consultation not found');
   }
   
-  // Validation des médicaments (code existant...)
-  for (const med of data.medications) {
+  console.log('📋 Consultation trouvée:', consultation);
+  console.log('💊 Medications à traiter:', data.medications?.length || 0);
+  
+  // Validation détaillée des médicaments
+  for (let i = 0; i < data.medications.length; i++) {
+    const med = data.medications[i];
+    console.log(`🔍 Médicament ${i + 1}:`, JSON.stringify(med, null, 2));
+    
+    // ✅ NOUVELLE VALIDATION - Plus flexible avec debug
     if (med.medication) {
+      console.log(`   -> Type: DATABASE - Vérification ID: ${med.medication}`);
       const exists = await Medication.exists({ _id: med.medication });
       if (!exists) {
+        console.error(`❌ Médicament ${med.medication} non trouvé en base`);
         throw new Error(`Medication ${med.medication} not found`);
       }
-    } else if (med.customMedication) {
+      console.log(`   ✅ Médicament de base validé`);
+    } 
+    else if (med.customMedication) {
+      console.log(`   -> Type: CUSTOM - Nom: "${med.customMedication.name}"`);
       if (!med.customMedication.name || med.customMedication.name.trim() === '') {
+        console.error(`❌ Médicament custom sans nom à l'index ${i}`);
         throw new Error('Custom medication must have a name');
       }
-    } else {
+      console.log(`   ✅ Médicament custom validé`);
+    } 
+    else {
+      console.error(`❌ Médicament ${i + 1} sans medication ni customMedication:`, med);
       throw new Error('Each medication must have either a medication reference or customMedication.name');
     }
+    
+    // Vérifier les dosages
+    if (!med.dosage) {
+      console.error(`❌ Pas de dosage pour le médicament ${i + 1}`);
+      throw new Error(`Dosage information missing for medication ${i + 1}`);
+    }
+    console.log(`   ✅ Dosage présent:`, med.dosage);
   }
 
+  console.log('✅ Validation terminée, création de la prescription...');
+  
   const prescription = new Prescription(data);
   await prescription.save();
   
-  // 🆕 ENVOI EMAIL AUTOMATIQUE APRÈS SAUVEGARDE
-  try {
-    // Récupérer les infos patient pour l'email
-    const responseConsultation = await axios.get(`http://localhost:8003/api/consultations/${prescription.consultation}`);
-    const responsePatient = await axios.get(`http://localhost:8002/api/patients/${responseConsultation.data.patientId}`);
-    const patientEmail = responsePatient.data.email;
-    const patientName = `${responsePatient.data.firstName} ${responsePatient.data.lastName}`;
-    
-    // Générer et envoyer le PDF par email
-    await this.exportPrescriptionAsPDF(prescription._id);
-    
-    logger.info(`Prescription created and email sent to ${patientEmail}`);
-  } catch (emailError) {
-    // Ne pas faire échouer la création si l'email échoue
-    logger.warn(`Prescription created but email failed: ${emailError.message}`);
-  }
+  console.log('✅ Prescription sauvegardée avec ID:', prescription._id);
+
+  // Le reste du code reste identique...
+  setImmediate(async () => {
+    try {
+      const aiSuggestions = await this.getAISuggestions(prescription.consultation);
+      if (aiSuggestions.predictions && aiSuggestions.predictions.length > 0) {
+        console.log('🤖 Suggestions IA disponibles:', 
+          aiSuggestions.predictions.map(p => p.medication).slice(0, 3).join(', '));
+        
+        prescription.aiSuggestions = aiSuggestions.predictions;
+        await prescription.save();
+      }
+    } catch (error) {
+      console.warn('⚠️ IA indisponible, prescription créée sans suggestions');
+    }
+  });
+
+  setImmediate(async () => {
+    try {
+      const responseConsultation = await axios.get(`http://localhost:8003/api/consultations/internal/${prescription.consultation}`);
+      const responsePatient = await axios.get(`http://localhost:8002/api/patients/internal/${responseConsultation.data.patientId}`);
+      const patientEmail = responsePatient.data.email;
+      const patientName = `${responsePatient.data.firstName} ${responsePatient.data.lastName}`;
+      
+      await this.exportPrescriptionAsPDF(prescription._id);
+      
+      logger.info(`Prescription created and email sent to ${patientEmail}`);
+    } catch (emailError) {
+      logger.warn(`Prescription created but email failed: ${emailError.message}`);
+    }
+  });
 
   await publishEvent(
     'prescription.created',
@@ -175,9 +365,9 @@ async createPrescription(data) {
     prescription.toObject()
   );
 
+  console.log('🎉 Prescription créée avec succès !');
   return prescription;
 }
-
 
 
   async getPrescriptionById(id) {

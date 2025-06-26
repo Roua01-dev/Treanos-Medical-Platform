@@ -45,7 +45,7 @@ async function connect() {
  * @param {Number} delay - Delay between retries in ms
  * @returns {Promise} - Connection promise
  */
-async function _connect(retries = 5, delay = 5000) {
+async function _connect(retries = 5, delay = 4000) {
   let attempt = 0;
   
   while (attempt <= retries) {

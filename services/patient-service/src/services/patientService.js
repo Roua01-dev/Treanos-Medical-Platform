@@ -24,13 +24,35 @@ class PatientService {
     return await Patient.findByIdAndUpdate(id, data, { new: true });
   }
 
+  // ✅ CORRECTION: Méthode deletePatient corrigée
   async deletePatient(id) {
-    const patient = await Patient.findByIdAndDelete(id);
-    if (patient) {
-      await Patient.deleteMany({ patientId: id });
-      await publishPatientDeleted(id); // Emit event
+    try {
+      console.log(`🗑️ Attempting to delete patient: ${id}`);
+      
+      // Vérifier que le patient existe
+      const patient = await Patient.findById(id);
+      if (!patient) {
+        throw new Error('Patient not found');
+      }
+
+      // ✅ CORRECTION: Supprimer MEDICAL HISTORY en premier (pas Patient)
+      const deletedHistories = await MedicalHistory.deleteMany({ patientId: id });
+      console.log(`📋 Deleted ${deletedHistories.deletedCount} medical history records`);
+
+      // Ensuite supprimer le patient
+      const deletedPatient = await Patient.findByIdAndDelete(id);
+      
+      if (deletedPatient) {
+        console.log(`✅ Patient ${id} deleted successfully`);
+        await publishPatientDeleted(id);
+        return deletedPatient;
+      } else {
+        throw new Error('Failed to delete patient');
+      }
+    } catch (error) {
+      console.error(`❌ Error deleting patient ${id}:`, error);
+      throw error;
     }
-    return patient;
   }
 
   async addMedicalHistory(patientId, historyData) {

@@ -16,4 +16,11 @@ class AppColors {
   static const Color buttonPrimaryText = textWhite;
   static const Color buttonSecondaryText = textBlack;
   static const Color buttonBorder = primary;
+
+  // 🆕 Couleurs pour l'IA
+  static const Color aiPrimary = Color(0xFF2196F3);
+  static const Color aiSuccess = Color(0xFF4CAF50);
+  static const Color aiWarning = Color(0xFFFF9800);
+  static const Color aiError = Color(0xFFF44336);
+  static const Color aiBackground = Color(0xFFF3F8FF);
 }

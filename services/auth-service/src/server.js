@@ -11,7 +11,7 @@ const userRoutes = require('./routes/userRoutes');
 
 // Default environment variables if not set
 process.env.MONGO_URI = process.env.MONGO_URI || 'mongodb+srv://rouainsimplo:XT1arxnk0oHDiQZ8@cluster0.ibxemms.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0';
-process.env.PORT = process.env.PORT || '5000';
+process.env.PORT = process.env.PORT || '4000';
 //process.env.JWT_SECRET = process.env.JWT_SECRET || 'azertyuiophgfdsdfghjk745120';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'jhfduzeajhdsqygiaz';
 
@@ -87,7 +87,7 @@ app.use((req, res) => {
 });
 
 // Start server
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
   console.log(`✅ Auth service running on port ${PORT}`);
 });

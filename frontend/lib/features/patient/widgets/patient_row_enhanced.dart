@@ -1,4 +1,4 @@
-// lib/features/patient/widgets/patient_row_enhanced.dart - VERSION AVEC BOUTONS CONDITIONNELS
+// lib/features/patient/widgets/patient_row_enhanced.dart - AVEC BOUTON NEW CONSULTATION
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/colors.dart';
 import 'package:frontend/features/patient/models/patient.dart';
@@ -107,65 +107,122 @@ class PatientRowEnhanced extends StatelessWidget {
             ),
           ),
 
-          // ✅ ACTIONS - BOUTONS CONDITIONNELS AVEC PERMISSIONS
+          // ✅ ACTIONS - AVEC NOUVEAU BOUTON NEW CONSULTATION
           Expanded(
-            flex: 3,
+            flex: 4, // ✅ AUGMENTÉ pour faire de la place au nouveau bouton
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                // ✅ VIEW PROFILE - Seulement si permission view_patient
+                // ✅ VIEW PROFILE
                 PermissionActionButton(
                   permission: 'view_patient',
                   icon: Icons.visibility,
                   color: AppColors.primary,
                   tooltip: 'View Profile',
-                  size: 18,
-                  onPressed: () => onAction("view_profile"),
+                  size: 16,
+                  onPressed: () {
+                    debugPrint(
+                        '🔍 View Profile clicked for patient: ${patient.id}');
+                    onAction("view_profile");
+                  },
                 ),
 
-                // ✅ NEW CONSULTATION - Seulement si permission create_consultation
+                // ✅ NOUVEAU: NEW CONSULTATION - BOUTON PRINCIPAL
                 PermissionActionButton(
                   permission: 'create_consultation',
-                  icon: Icons.event_note,
+                  icon: Icons.add_box,
                   color: Colors.green,
                   tooltip: 'New Consultation',
-                  size: 18,
-                  onPressed: () => onAction("new_consultation"),
+                  size: 16,
+                  onPressed: () {
+                    debugPrint(
+                        '🆕 New Consultation clicked for patient: ${patient.id}');
+                    onAction("new_consultation");
+                  },
                 ),
 
-                // ✅ VIEW CONSULTATIONS - Seulement si permission view_consultation
+                // ✅ VIEW CONSULTATIONS
                 PermissionActionButton(
                   permission: 'view_consultation',
                   icon: Icons.list_alt,
                   color: Colors.blue,
                   tooltip: 'View Consultations',
-                  size: 18,
-                  onPressed: () => onAction("view_consultations"),
+                  size: 16,
+                  onPressed: () {
+                    debugPrint(
+                        '📋 View Consultations clicked for patient: ${patient.id}');
+                    onAction("view_consultations");
+                  },
                 ),
 
-                // ✅ EDIT PATIENT - Seulement si permission update_patient
+                // ✅ EDIT PATIENT
                 PermissionActionButton(
                   permission: 'update_patient',
                   icon: Icons.edit,
-                  color: AppColors.primary,
+                  color: Colors.orange,
                   tooltip: 'Edit Patient',
-                  size: 18,
-                  onPressed: () => onAction("edit"),
+                  size: 16,
+                  onPressed: () {
+                    debugPrint(
+                        '✏️ Edit Patient clicked for patient: ${patient.id}');
+                    onAction("edit");
+                  },
                 ),
 
-                // ✅ DELETE PATIENT - Seulement si permission delete_patient
+                // ✅ DELETE PATIENT
                 PermissionActionButton(
                   permission: 'delete_patient',
                   icon: Icons.delete,
                   color: Colors.red,
                   tooltip: 'Delete Patient',
-                  size: 18,
-                  onPressed: () => onAction("delete"),
+                  size: 16,
+                  onPressed: () {
+                    debugPrint(
+                        '🗑️ Delete Patient clicked for patient: ${patient.id}');
+                    onAction("delete");
+                  },
                 ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ✅ WIDGET: PermissionActionButton simplifié
+class PermissionActionButton extends StatelessWidget {
+  final String permission;
+  final IconData icon;
+  final Color color;
+  final String tooltip;
+  final double size;
+  final VoidCallback onPressed;
+
+  const PermissionActionButton({
+    super.key,
+    required this.permission,
+    required this.icon,
+    required this.color,
+    required this.tooltip,
+    required this.size,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return PermissionWidget(
+      permission: permission,
+      fallback: const SizedBox.shrink(),
+      child: Tooltip(
+        message: tooltip,
+        child: IconButton(
+          icon: Icon(icon, color: color, size: size),
+          onPressed: onPressed,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+        ),
       ),
     );
   }

@@ -4,6 +4,9 @@ const router = express.Router();
 const patientController = require('../controllers/patientController');
 const auth = require('../middlewares/auth');
 const { hasPermission, PATIENT, MEDICAL_HISTORY, isStaff } = require('../middlewares/permissions');
+// ✅ ROUTES INTERNES POUR SERVICES (SANS AUTH) - PLACER EN PREMIER
+router.get('/internal/:id', patientController.getPatientById);
+router.get('/internal/:patientId/medical-history', patientController.getMedicalHistoryByPatientId);
 
 // Appliquer l'authentification et vérification staff à toutes les routes
 router.use(auth.verifyToken);

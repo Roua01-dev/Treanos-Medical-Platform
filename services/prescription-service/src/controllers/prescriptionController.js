@@ -36,6 +36,47 @@ exports.getPrescriptionById = async (req, res, next) => {
 };
 
 
+exports.getAISuggestions = async (req, res, next) => {
+  try {
+    const consultationId = req.params.consultationId;
+    
+    if (!consultationId) {
+      return res.status(400).json({
+        success: false,
+        error: 'Consultation ID requis'
+      });
+    }
+
+    console.log(`📋 Demande suggestions IA pour consultation: ${consultationId}`);
+    
+    const suggestions = await prescriptionService.getAISuggestions(consultationId);
+    
+    const response = {
+      success: suggestions.success || false,
+      consultationId: consultationId,
+      suggestions: suggestions.predictions || [],
+      ai_available: suggestions.success || false,
+      processing_time: suggestions.processing_time || '0ms',
+      total_medications: suggestions.predictions?.length || 0,
+      error: suggestions.error || null
+    };
+
+    console.log(`✅ Réponse suggestions: ${response.total_medications} médicaments`);
+    
+    res.json(response);
+    
+  } catch (error) {
+    logger.error(`AI suggestions controller error: ${error.message}`);
+    res.status(500).json({
+      success: false,
+      error: 'Service IA temporairement indisponible',
+      suggestions: [],
+      ai_available: false
+    });
+  }
+};
+
+
 exports.getPrescriptionsByConsultation = async (req, res, next) => {
   try {
     const consultationId = req.params.consultationId;

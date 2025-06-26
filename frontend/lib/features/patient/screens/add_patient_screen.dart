@@ -534,6 +534,8 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
     }
   }
 
+// Modification dans add_patient_screen.dart - Méthode _buildPrescriptionStep() mise à jour
+
   Widget _buildPrescriptionStep() {
     if (_savedPatientId == null ||
         (_hasConsultationStep && _savedConsultationId == null)) {
@@ -575,7 +577,10 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
     return PermissionWidget(
       permissions: ['view_prescription', 'create_prescription'],
       requireAll: true,
+      fallback: _buildNoPermissionStep('Prescription', 'manage prescriptions'),
       child: PrescriptionStep(
+        // ✅ NOUVEAU: Passer l'ID de consultation pour les suggestions IA
+        consultationId: _savedConsultationId,
         onNext: (prescriptionData) {
           setState(() {
             _prescriptionData = prescriptionData;
@@ -586,7 +591,6 @@ class _AddPatientScreenState extends State<AddPatientScreen> {
             _currentStep = _hasConsultationStep ? _consultationStepNumber : 3),
         onSkip: () => _completeFlow(),
       ),
-      fallback: _buildNoPermissionStep('Prescription', 'manage prescriptions'),
     );
   }
 

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/colors.dart';
 import 'package:frontend/core/models/user.dart';
 import 'package:frontend/core/services/session_manager.dart';
-import 'package:frontend/shared/widgets/permission_widget.dart';
 import 'package:frontend/features/auth/screens/account_information_screen.dart';
 import 'package:frontend/features/auth/screens/add_user_screen.dart';
 import 'package:frontend/features/auth/screens/roles_list_screen.dart';
@@ -18,6 +17,7 @@ import 'package:frontend/features/patient/screens/patient_profile_screen.dart';
 import 'package:frontend/features/patient/screens/patient_consultations_screen.dart';
 import 'package:frontend/features/consultation/screens/consultation_list_screen.dart';
 import 'package:frontend/features/consultation/screens/new_consultation_screen.dart';
+import 'package:frontend/features/patient/services/patient_service.dart';
 import 'package:frontend/features/prescription/screens/add_medication_screen.dart';
 import 'package:frontend/features/prescription/screens/medicationList._screen.dart';
 import 'package:frontend/features/prescription/screens/auto_prescription_screen.dart';
@@ -68,6 +68,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   User get currentUser => _currentUser ?? widget.user;
 
   void _handlePatientAction(String patientId, String action) {
+    debugPrint('🎯 Patient Action: $action for patient: $patientId');
+
     setState(() {
       _selectedPatientId = patientId;
     });
@@ -107,6 +109,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
         _showPatientConsultations(patientId);
         break;
+
+      // ✅ AJOUT: Action EDIT manquante
+      case "edit":
+        if (!SessionPermissions(_sessionManager).canUpdatePatient) {
+          _showPermissionError('edit patients');
+          return;
+        }
+        _showEditPatient(patientId);
+        break;
+
+      // ✅ AJOUT: Action DELETE manquante
+      case "delete":
+        if (!SessionPermissions(_sessionManager).canDeletePatient) {
+          _showPermissionError('delete patients');
+          return;
+        }
+        _showDeletePatientConfirmation(patientId);
+        break;
+
+      // ✅ AJOUT: Action NEW_CONSULTATION (optionnelle, si vous voulez l'ajouter)
+      case "new_consultation":
+        if (!SessionPermissions(_sessionManager).canCreateConsultation) {
+          _showPermissionError('create consultations');
+          return;
+        }
+        _showNewConsultationWithSteps(
+          patientId: patientId,
+          navigationContext: NavigationContext.fromPatientList,
+        );
+        break;
+
+      default:
+        debugPrint('❌ Unknown action: $action');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Unknown action: $action'),
+            backgroundColor: Colors.orange,
+          ),
+        );
     }
   }
 
@@ -436,12 +477,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   void _showEditPatient(String patientId) {
+    if (!SessionPermissions(_sessionManager).canUpdatePatient) {
+      _showPermissionError('edit patients');
+      return;
+    }
+
     setState(() {
       _currentContext = 'EditPatient';
       _currentContent = AddPatientScreen(
-        patientId: patientId,
-        onBack: _showPatientList,
-        onPatientCreated: (_, __) => _showPatientList(),
+        patientId: patientId, // ✅ IMPORTANT: Passer l'ID pour le mode édition
+        onBack: () => _showPatientList(),
+        onPatientCreated: (_, __) {
+          // Rafraîchir la liste après modification
+          _showPatientList();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✅ Patient updated successfully!'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        },
       );
     });
   }
@@ -450,30 +505,103 @@ class _DashboardScreenState extends State<DashboardScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Patient'),
-        content: const Text(
-            'Are you sure you want to delete this patient? This action cannot be undone.'),
+        title: const Row(
+          children: [
+            Icon(Icons.warning, color: Colors.red, size: 24),
+            SizedBox(width: 8),
+            Text('Delete Patient'),
+          ],
+        ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Are you sure you want to delete this patient?',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 8),
+            Text('This action will:'),
+            Text('• Delete all patient data'),
+            Text('• Delete all medical history'),
+            Text('• Delete all consultations'),
+            Text('• Delete all prescriptions'),
+            SizedBox(height: 8),
+            Text(
+              'This action cannot be undone!',
+              style: TextStyle(
+                color: Colors.red,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
-          TextButton(
-            onPressed: () {
+          ElevatedButton(
+            onPressed: () async {
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Patient deleted successfully'),
-                  backgroundColor: Colors.green,
-                ),
-              );
-              _showPatientList();
+              await _deletePatient(patientId);
             },
-            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
           ),
         ],
       ),
     );
+  }
+
+// ✅ NOUVELLE MÉTHODE: Supprimer réellement le patient
+  Future<void> _deletePatient(String patientId) async {
+    try {
+      // Afficher un loading
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+
+      // Appeler le service pour supprimer
+      final patientService = PatientService();
+      final success = await patientService.deletePatient(patientId);
+
+      // Fermer le loading
+      Navigator.pop(context);
+
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Patient deleted successfully'),
+            backgroundColor: Colors.green,
+          ),
+        );
+
+        // Rafraîchir la liste
+        _showPatientList();
+      } else {
+        throw Exception('Delete operation failed');
+      }
+    } catch (e) {
+      // Fermer le loading si ouvert
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Error deleting patient: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   void _showMedicationList() {

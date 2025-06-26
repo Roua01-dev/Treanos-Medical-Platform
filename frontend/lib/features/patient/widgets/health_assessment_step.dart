@@ -1,4 +1,4 @@
-// lib/features/patient/widgets/health_assessment_step.dart - CORRIGÉ
+// lib/features/patient/widgets/health_assessment_step.dart - VERSION COMPATIBLE MODÈLE IA
 import 'package:flutter/material.dart';
 import 'package:frontend/core/constants/add_button.dart';
 import 'package:frontend/core/constants/primary_button.dart';
@@ -10,15 +10,15 @@ import '../../../core/constants/colors.dart';
 import '../../../core/constants/form_styles.dart';
 
 class HealthAssessmentStep extends StatefulWidget {
-  final MedicalHistory? initialData; // 👈 AJOUTÉ
-  final Function(Map<String, dynamic>) onNext; // 👈 MODIFIÉ
-  final VoidCallback onBack; // 👈 AJOUTÉ
+  final MedicalHistory? initialData;
+  final Function(Map<String, dynamic>) onNext;
+  final VoidCallback onBack;
 
   const HealthAssessmentStep({
     super.key,
-    this.initialData, // 👈 AJOUTÉ
+    this.initialData,
     required this.onNext,
-    required this.onBack, // 👈 AJOUTÉ
+    required this.onBack,
   });
 
   @override
@@ -39,7 +39,6 @@ class _HealthAssessmentStepState extends State<HealthAssessmentStep> {
   void initState() {
     super.initState();
 
-    // 👈 INITIALISER AVEC LES DONNÉES EXISTANTES
     if (widget.initialData != null) {
       final data = widget.initialData!;
       _smokingStatus = data.smokingStatus;
@@ -60,13 +59,11 @@ class _HealthAssessmentStepState extends State<HealthAssessmentStep> {
       'allergies': _allergies,
       'smokingStatus': _smokingStatus,
       'alcoholConsumption': _alcoholConsumption,
-      'currentMedications': <CurrentMedication>[], // Vide pour l'instant
+      'currentMedications': <CurrentMedication>[],
     };
 
-    widget.onNext(healthData); // 👈 PASSER LES DONNÉES
+    widget.onNext(healthData);
   }
-
-  // ... rest of your existing methods ...
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +86,12 @@ class _HealthAssessmentStepState extends State<HealthAssessmentStep> {
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: _buildRadioGroup<String>(
                       "Smoking Status",
-                      ['Non-smoker', 'Ex-smoker', 'Smoker'],
+                      [
+                        'Non-smoker',
+                        'Ex-smoker',
+                        'Smoker',
+                        'Former smoker'
+                      ], // ✅ AJOUT: Former smoker
                       _smokingStatus,
                       (val) => setState(() => _smokingStatus = val),
                     ),
@@ -100,7 +102,12 @@ class _HealthAssessmentStepState extends State<HealthAssessmentStep> {
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: _buildRadioGroup<String>(
                       "Alcohol Consumption",
-                      ['Never', 'Occasionally', 'Regularly'],
+                      [
+                        'Never',
+                        'Occasionally',
+                        'Regularly',
+                        'No'
+                      ], // ✅ AJOUT: No
                       _alcoholConsumption,
                       (val) => setState(() => _alcoholConsumption = val),
                     ),
@@ -114,12 +121,12 @@ class _HealthAssessmentStepState extends State<HealthAssessmentStep> {
               children: [
                 SecondaryButton(
                   text: "Back",
-                  onPressed: widget.onBack, // 👈 UTILISER LE CALLBACK
+                  onPressed: widget.onBack,
                 ),
                 const SizedBox(width: 16),
                 PrimaryButton(
                   text: "Next",
-                  onPressed: _saveAndProceed, // 👈 UTILISER LA NOUVELLE MÉTHODE
+                  onPressed: _saveAndProceed,
                 ),
               ],
             ),
@@ -129,7 +136,6 @@ class _HealthAssessmentStepState extends State<HealthAssessmentStep> {
     );
   }
 
-  // 👈 MÉTHODES HELPER (à garder de votre code existant)
   Widget _buildRadioGroup<T>(String title, List<T> options, T? groupValue,
       void Function(T?) onChanged) {
     return Column(
